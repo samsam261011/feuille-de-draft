@@ -199,3 +199,13 @@ Mention Supercell en bas de chaque page. Français d'abord, prêt pour l'anglais
 - Format et lieu de stockage des parties brutes (gratuit, recalcul possible).
 - Seuils, plafonds, poids du score, fréquences d'interrogation : à régler sur les données réelles.
 - Design visuel (une démo sera proposée avec Hallmark).
+
+## 12. Extension v2 (décidée par le porteur le 2026-12-05)
+
+1. **Maîtrise des joueurs collectés** : le collecteur lit le profil de chaque joueur lu (au plus 1 fois / 24 h) et garde, pour les brawleurs joués en classé, trophées et prestige (`data/raw/<jour>-mastery.jsonl`). Seuil « maîtrise » (configurable) : prestige ≥ 1 ou trophées ≥ 750. Chaque case map × brawleur × tranche a un taux « maîtrise » et un taux « découverte », lissés vers le taux global de la case. Le conseil utilise le taux qui correspond au joueur (son propre prestige / trophées).
+2. **Repères de jeu** : moyennes par map × brawleur × tranche de kills, morts, dégâts infligés et reçus, soins, stat du mode (buts, gemmes…), depuis `stats` de chaque joueur dans le battle log.
+3. **Mes stats (onglet « Mon profil »)** : base Cloudflare D1. Chaque tag saisi est suivi ; ses parties classées sont enregistrées à chaque consultation et rafraîchies toutes les heures par un Worker planifié. Affichage : saison (parties, %, rang), par brawleur et par map, avec ses moyennes comparées à celles de sa tranche. Dans le draft : « toi : N parties, X % » ; à partir de 10 parties, son taux personnel (lissé vers le taux de sa tranche) entre dans le score.
+4. **Débloqué** : pour chaque brawleur conseillé, gadgets / pouvoirs stars / équipements / hypercharges débloqués (x sur y), sans pourcentage (l'API ne dit pas ce qui est joué).
+5. **Présentation** : une phrase claire par conseil, détails dessous, une ligne d'explication en haut de page.
+
+Limites : maîtrise et repères ne s'accumulent qu'à partir de cette version ; la lecture des profils ralentit la collecte.

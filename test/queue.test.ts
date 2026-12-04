@@ -1,0 +1,38 @@
+import { describe, it, expect } from 'vitest';
+import { PlayerQueue } from '../src/collector/queue';
+import type { Tier } from '../src/shared/types';
+
+const H = 3600_000;
+const counts = (o: Partial<Record<Tier, number>>) => ({ 'bronze-gold': 0, diamond: 0, mythic: 0, legendary: 0, 'masters+': 0, ...o });
+
+describe('PlayerQueue', () => {
+  it('serves the least-collected tier first', () => {
+    const q = new PlayerQueue();
+    q.add('#M1', 'mythic'); q.add('#D1', 'diamond'); q.add('#M2', 'mythic');
+    const c = counts({ mythic: 1000, diamond: 10, 'bronze-gold': 5000, legendary: 5000, 'masters+': 5000 });
+    expect(q.next(1, 0, c)).toEqual(['#D1']);
+  });
+  it('does not re-serve an active player fetched 1 h ago, but does after 3 h', () => {
+    const q = new PlayerQueue();
+    q.add('#A', 'mythic');
+    q.markFetched('#A', 0, 4, 'mythic');
+    expect(q.next(5, 1 * H, counts({}))).toEqual([]);
+    expect(q.next(5, 3 * H, counts({}))).toEqual(['#A']);
+  });
+  it('waits 24 h for a player with no new ranked games', () => {
+    const q = new PlayerQueue();
+    q.add('#A', 'mythic');
+    q.markFetched('#A', 0, 0, 'mythic');
+    expect(q.next(5, 23 * H, counts({}))).toEqual([]);
+    expect(q.next(5, 25 * H, counts({}))).toEqual(['#A']);
+  });
+  it('adding a known tag does not reset it', () => {
+    const q = new PlayerQueue();
+    q.add('#A', 'mythic'); q.markFetched('#A', 0, 0, 'mythic'); q.add('#A', 'diamond');
+    expect(q.next(5, 1 * H, counts({}))).toEqual([]);
+  });
+  it('round-trips through JSON', () => {
+    const q = new PlayerQueue(); q.add('#A', null);
+    expect(new PlayerQueue(q.toJSON()).toJSON()).toEqual(q.toJSON());
+  });
+});

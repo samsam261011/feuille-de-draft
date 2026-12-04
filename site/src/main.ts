@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { recommend, suggestBans, assistantMode, type Rec, type Slot } from '../../src/engine/recommend';
 import { nextTurn, pickSequence, sides } from '../../src/engine/draftOrder';
 import type { StatsFile } from '../../src/stats/aggregate';
@@ -15,6 +16,8 @@ const MODE_LABEL: Record<string, string> = {
 };
 const MAX_BANS: Record<string, number> = { 'team-fill': 0, 'ban-then-fill': 3, 'full-draft': 6 };
 const SCALE = [0.35, 0.7]; // shared axis of every interval drawing
+// In production the stats come straight from the GitHub repo, refreshed every hour by the collector.
+const STATS = import.meta.env.PROD ? 'https://raw.githubusercontent.com/samsam261011/feuille-de-draft/main/site/public/stats/' : './stats/';
 
 const app = document.getElementById('app')!;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -45,7 +48,7 @@ function syncUrl() {
 
 async function loadTier(t: Tier) {
   if (files.has(t)) return files.get(t)!;
-  const r = await fetch(`./stats/${encodeURIComponent(t)}.json`);
+  const r = await fetch(`${STATS}${encodeURIComponent(t)}.json`);
   if (!r.ok) throw new Error(`stats ${t}: ${r.status}`);
   const f = (await r.json()) as StatsFile;
   files.set(t, f);
@@ -55,7 +58,7 @@ async function loadTier(t: Tier) {
 async function boot() {
   app.innerHTML = skeleton();
   try {
-    const r = await fetch('./stats/meta.json');
+    const r = await fetch(`${STATS}meta.json`);
     if (!r.ok) throw new Error('meta ' + r.status);
     meta = await r.json();
     await Promise.all([loadTier(state.tier), loadTier('masters+')]);

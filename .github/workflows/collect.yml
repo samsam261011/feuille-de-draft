@@ -34,7 +34,7 @@ jobs:
           mkdir -p data/raw
           dl state -D data --clobber
           [ -f data/queue.json.gz ] && gunzip -f data/queue.json.gz || true
-          for i in $(seq 0 13); do d=$(date -u -d "-$i day" +%F); dl raw-data -p "$d.jsonl.gz" -D data/raw --clobber; done
+          for i in $(seq 0 13); do d=$(date -u -d "-$i day" +%F); dl raw-data -p "$d*.jsonl.gz" -D data/raw --clobber; done
           gunzip -f data/raw/*.gz 2>/dev/null || true
       - run: npx tsx src/collector/run.ts --minutes 45
       - run: npx tsx src/stats/build.ts

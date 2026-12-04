@@ -1,0 +1,32 @@
+// npx tsx src/stats/build.ts  — data/raw/*.jsonl -> site/public/stats/*.json
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { buildStats, type Season } from './aggregate';
+import type { Match } from '../shared/types';
+import { TIERS } from '../shared/types';
+
+const OUT = 'site/public/stats';
+const POOL_DAYS = 14;
+
+const season: Season = JSON.parse(await readFile('config/season.json', 'utf8'));
+const files = (await readdir('data/raw')).filter((f) => f.endsWith('.jsonl') && f.slice(0, 10) >= season.periods[0].start).sort();
+const matches: Match[] = [];
+for (const f of files)
+  for (const line of (await readFile(`data/raw/${f}`, 'utf8')).split('\n'))
+    if (line) matches.push(JSON.parse(line));
+
+const stats = buildStats(matches, season);
+await mkdir(OUT, { recursive: true });
+for (const t of TIERS) await writeFile(`${OUT}/${t}.json`, JSON.stringify(stats[t]));
+
+const since = new Date(Date.now() - POOL_DAYS * 86_400_000).toISOString();
+const pool = new Map<string, string>();
+for (const m of matches) if (m.time >= since) pool.set(m.map, m.mode);
+const meta = {
+  generatedAt: new Date().toISOString(),
+  rawMatches: matches.length,
+  gamesPerTier: Object.fromEntries(TIERS.map((t) => [t, Math.round(stats[t].games)])),
+  mapPool: [...pool].map(([map, mode]) => ({ map, mode })).sort((a, b) => a.mode.localeCompare(b.mode) || a.map.localeCompare(b.map)),
+  reference: 'masters+',
+};
+await writeFile(`${OUT}/meta.json`, JSON.stringify(meta, null, 1));
+console.log(JSON.stringify({ rawMatches: meta.rawMatches, gamesPerTier: meta.gamesPerTier, maps: meta.mapPool.length }));

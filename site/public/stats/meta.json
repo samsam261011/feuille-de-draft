@@ -1,0 +1,110 @@
+{
+ "generatedAt": "2026-12-04T22:58:10.677Z",
+ "rawMatches": 1761,
+ "gamesPerTier": {
+  "bronze-gold": 13,
+  "diamond": 63,
+  "mythic": 74,
+  "legendary": 385,
+  "masters+": 256
+ },
+ "mapPool": [
+  {
+   "map": "Dry Season",
+   "mode": "bounty"
+  },
+  {
+   "map": "Hideout",
+   "mode": "bounty"
+  },
+  {
+   "map": "Layer Cake",
+   "mode": "bounty"
+  },
+  {
+   "map": "Shooting Star",
+   "mode": "bounty"
+  },
+  {
+   "map": "Center Stage",
+   "mode": "brawlBall"
+  },
+  {
+   "map": "Pinball Dreams",
+   "mode": "brawlBall"
+  },
+  {
+   "map": "Sneaky Fields",
+   "mode": "brawlBall"
+  },
+  {
+   "map": "Triple Dribble",
+   "mode": "brawlBall"
+  },
+  {
+   "map": "Double Swoosh",
+   "mode": "gemGrab"
+  },
+  {
+   "map": "Gem Fort",
+   "mode": "gemGrab"
+  },
+  {
+   "map": "Hard Rock Mine",
+   "mode": "gemGrab"
+  },
+  {
+   "map": "Undermine",
+   "mode": "gemGrab"
+  },
+  {
+   "map": "Bridge Too Far",
+   "mode": "heist"
+  },
+  {
+   "map": "Hot Potato",
+   "mode": "heist"
+  },
+  {
+   "map": "Kaboom Canyon",
+   "mode": "heist"
+  },
+  {
+   "map": "Safe Zone",
+   "mode": "heist"
+  },
+  {
+   "map": "Dueling Beetles",
+   "mode": "hotZone"
+  },
+  {
+   "map": "Open Business",
+   "mode": "hotZone"
+  },
+  {
+   "map": "Parallel Plays",
+   "mode": "hotZone"
+  },
+  {
+   "map": "Ring of Fire",
+   "mode": "hotZone"
+  },
+  {
+   "map": "Belle's Rock",
+   "mode": "knockout"
+  },
+  {
+   "map": "Flaring Phoenix",
+   "mode": "knockout"
+  },
+  {
+   "map": "New Horizons",
+   "mode": "knockout"
+  },
+  {
+   "map": "Out in the Open",
+   "mode": "knockout"
+  }
+ ],
+ "reference": "masters+"
+}

@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           dl() { if out=$(gh release download "$@" 2>&1); then return 0; fi
-                 if grep -qi "no assets match" <<<"$out"; then return 0; fi
+                 if grep -qiE "no assets (match|to download)" <<<"$out"; then return 0; fi
                  echo "$out" >&2; return 1; }
           gh release view state >/dev/null 2>&1 || gh release create state --title state --notes "collector state"
           gh release view raw-data >/dev/null 2>&1 || gh release create raw-data --title raw-data --notes "raw ranked battles, gzipped JSONL per day"

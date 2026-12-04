@@ -1,5 +1,5 @@
 import type { Tier } from '../shared/types';
-import type { StatsFile } from '../stats/aggregate';
+import { MIN_GAMES, type StatsFile } from '../stats/aggregate';
 
 export type Slot = 'first' | 'middle' | 'last';
 export type DraftState = {
@@ -73,9 +73,12 @@ export function recommend(state: DraftState, stats: StatsFile, ref: StatsFile): 
     recs.push({ brawler: name, score, w: s.w, n: s.n, lo: s.lo + shift, hi: s.hi + shift, reasons, tie: false, trap, level: s.level });
   }
 
-  recs.sort((a, b) => b.score - a.score);
+  // Brawlers with too few games on this map never lead: reliable ones first, then by score.
+  const reliable = (r: Rec) => (r.n >= MIN_GAMES ? 1 : 0);
+  recs.sort((a, b) => reliable(b) - reliable(a) || b.score - a.score);
   const top = recs.slice(0, 5);
   for (let i = 1; i < top.length; i++) top[i].tie = top[i].hi >= top[0].lo;
+  if (top.length > 1 && top[1].tie) top[0].tie = true;
   return top;
 }
 

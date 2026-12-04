@@ -21,18 +21,26 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - name: Restore state and last 14 days of raw data
+        id: restore
+        # Only "asset not found" is acceptable; any other download error stops the job
+        # before the upload step, so a partial restore never overwrites good data.
         run: |
+          set -euo pipefail
+          dl() { if out=$(gh release download "$@" 2>&1); then return 0; fi
+                 if grep -qi "no assets match" <<<"$out"; then return 0; fi
+                 echo "$out" >&2; return 1; }
           gh release view state >/dev/null 2>&1 || gh release create state --title state --notes "collector state"
           gh release view raw-data >/dev/null 2>&1 || gh release create raw-data --title raw-data --notes "raw ranked battles, gzipped JSONL per day"
           mkdir -p data/raw
-          gh release download state -D data --clobber || true
+          dl state -D data --clobber
           [ -f data/queue.json.gz ] && gunzip -f data/queue.json.gz || true
-          for i in $(seq 0 13); do d=$(date -u -d "-$i day" +%F); gh release download raw-data -p "$d.jsonl.gz" -D data/raw --clobber 2>/dev/null || true; done
+          for i in $(seq 0 13); do d=$(date -u -d "-$i day" +%F); dl raw-data -p "$d.jsonl.gz" -D data/raw --clobber; done
           gunzip -f data/raw/*.gz 2>/dev/null || true
       - run: npx tsx src/collector/run.ts --minutes 45
       - run: npx tsx src/stats/build.ts
+        env: { NODE_OPTIONS: --max-old-space-size=12288 }
       - name: Save raw data and state
-        if: always()
+        if: always() && steps.restore.outcome == 'success'
         run: |
           d=$(date -u +%F); y=$(date -u -d "-1 day" +%F)
           for f in $d $y; do [ -f data/raw/$f.jsonl ] && gzip -kf data/raw/$f.jsonl && gh release upload raw-data data/raw/$f.jsonl.gz --clobber; done
@@ -42,6 +50,6 @@ jobs:
         run: |
           git config user.name "stats-bot"; git config user.email "stats-bot@users.noreply.github.com"
           git add site/public/stats
-          git diff --cached --quiet || git commit -m "stats: $(date -u +%FT%H:%MZ)" && git push
+          if ! git diff --cached --quiet; then git commit -m "stats: $(date -u +%FT%H:%MZ)"; git pull --rebase; git push; fi
       - name: Health check (fails the run, so GitHub emails the owner)
         run: npx tsx src/collector/health.ts

@@ -44,11 +44,42 @@ describe('buildStats', () => {
     const other = Array.from({ length: 50 }, (_, i) => mk({ blue: ['A', 'Y', 'Z'], red: ['U', 'V', 'W'], winner: (i % 2) as 0 | 1 }));
     const c = buildStats([...vsK, ...other], season).mythic.modes.gemGrab.counters.A.K;
     expect(c.n).toBe(50);
-    expect(c.d).toBeCloseTo(0.8 - 0.65, 2);
+    expect(c.d).toBeGreaterThan(0);
   });
   it('pulls a brawler seen only in a few games toward 50 % at the root', () => {
     const ms = Array.from({ length: 12 }, (_, i) => mk({ blue: ['A', 'Y', 'Z'], red: ['U', 'V', 'W'], winner: i < 10 ? 0 : 1 }));
     expect(buildStats(ms, season).mythic.modes.gemGrab.rates.A.w).toBeLessThan(0.7);
   });
   it('flags trial brawlers', () => expect(buildStats(filler(1), season).mythic.trial).toEqual(['SPIKE']));
+});
+
+describe('review fixes', () => {
+  it('C1: a 12-game brawler at 83 % with no other games never outranks a real 58 % brawler', async () => {
+    const { recommend } = await import('../src/engine/recommend');
+    const strong = Array.from({ length: 2000 }, (_, i) => mk({ blue: ['GOOD', 'Y', 'Z'], red: ['U', 'V', 'W'], winner: i % 100 < 58 ? 0 : 1 }));
+    const rare = Array.from({ length: 12 }, (_, i) => mk({ blue: ['RARE', 'Y', 'Z'], red: ['U', 'V', 'W'], winner: i < 10 ? 0 : 1 }));
+    const s = buildStats([...strong, ...rare], season);
+    const r = s.mythic.maps['Hard Rock Mine'].brawlers.RARE;
+    expect(r.w).toBeLessThan(0.58);
+    const recs = recommend({ tier: 'mythic', map: 'Hard Rock Mine', solo: true, bans: [], allies: [], enemies: [], slot: 'middle', pool: ['GOOD', 'RARE'] }, s.mythic, s['masters+']);
+    expect(recs[0].brawler).toBe('GOOD');
+  });
+  it('I2: a counter pair is shrunk toward 0 by its sample size', () => {
+    const vsK = Array.from({ length: 50 }, (_, i) => mk({ blue: ['A', 'Y', 'Z'], red: ['K', 'V', 'W'], winner: i < 40 ? 0 : 1 }));
+    const other = Array.from({ length: 50 }, (_, i) => mk({ blue: ['A', 'Y', 'Z'], red: ['U', 'V', 'W'], winner: (i % 2) as 0 | 1 }));
+    const c = buildStats([...vsK, ...other], season).mythic.modes.gemGrab.counters.A.K;
+    expect(c.d).toBeCloseTo(0.15 * 50 / 150, 3);
+  });
+  it('I3: a duplicated round does not change the result of its series', () => {
+    const t = { blueTags: ['#a', '#b', '#c'], redTags: ['#d', '#e', '#f'] };
+    const r1 = mk({ blue: ['A', 'B', 'C'], red: ['D', 'E', 'F'], winner: 0, time: '2026-12-01T10:00:00.000Z', ...t });
+    const r2 = mk({ blue: ['A', 'B', 'C'], red: ['D', 'E', 'F'], winner: 1, time: '2026-12-01T10:03:00.000Z', ...t });
+    const clean = buildStats([r1, r2], season).mythic.maps['Hard Rock Mine'].brawlers.A.w;
+    const dup = buildStats([r1, r2, { ...r2 }], season).mythic.maps['Hard Rock Mine'].brawlers.A.w;
+    expect(dup).toBeCloseTo(clean, 10);
+  });
+  it('I4: games before the season start are ignored', () => {
+    const old = mk({ blue: ['A', 'B', 'C'], red: ['D', 'E', 'F'], winner: 0, time: '2026-09-01T00:00:00.000Z' });
+    expect(buildStats([old], season).mythic.maps['Hard Rock Mine']).toBeUndefined();
+  });
 });

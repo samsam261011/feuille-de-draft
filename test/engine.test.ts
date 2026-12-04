@@ -34,7 +34,7 @@ describe('recommend', () => {
   it('flags candidates whose interval overlaps the top one as ties', () => {
     const s = stats('mythic', { GUS: b(0.55, 100, 0.1, 0.05), PAM: b(0.545, 100, 0.1, 0.05), BULL: b(0.4, 5000, 0.1, 0.005) });
     const r = recommend(base, s, REF);
-    expect(r[0].tie).toBe(false);
+    expect(r[0].tie).toBe(true); // #1 is part of the tie it overlaps
     expect(r[1].tie).toBe(true);
     expect(r[2].tie).toBe(false);
   });
@@ -75,5 +75,13 @@ describe('assistantMode', () => {
     expect(assistantMode('diamond')).toBe('ban-then-fill');
     expect(assistantMode('mythic')).toBe('full-draft');
     expect(assistantMode('masters+')).toBe('full-draft');
+  });
+});
+
+describe('review fixes (engine)', () => {
+  it('flags #1 as a tie too when #2 overlaps it', () => {
+    const s = stats('mythic', { GUS: b(0.55, 100, 0.1, 0.05), PAM: b(0.545, 100, 0.1, 0.05) });
+    const r = recommend(base, s, s);
+    expect(r[0].tie).toBe(true);
   });
 });

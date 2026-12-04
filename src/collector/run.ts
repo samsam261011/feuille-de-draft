@@ -9,6 +9,7 @@ import { TIERS, type Tier } from '../shared/types';
 const DATA = 'data';
 const SEED_COUNTRIES = ['global', 'FR', 'US', 'BR'];
 const BATCH = 20;
+const QUEUE_MAX = 200_000;
 
 const minutes = Number(process.argv[process.argv.indexOf('--minutes') + 1]) || 50;
 const deadline = Date.now() + minutes * 60_000;
@@ -72,6 +73,7 @@ while (Date.now() < deadline) {
   await writeFile(`${DATA}/counts.json`, JSON.stringify(counts));
 }
 
+queue.prune(QUEUE_MAX);
 await writeFile(`${DATA}/queue.json`, JSON.stringify(queue.toJSON()));
 await writeFile(`${DATA}/counts.json`, JSON.stringify(counts));
 await writeFile(`${DATA}/heartbeat.json`, JSON.stringify({

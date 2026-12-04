@@ -40,5 +40,15 @@ export class PlayerQueue {
     this.entries.set(tag, e);
   }
 
+  /** Keep at most max entries: never-fetched and active players first, then the most recently fetched idle ones. */
+  prune(max: number) {
+    if (this.entries.size <= max) return;
+    const rank = (e: QueueEntry) => (e.lastFetched === null || e.lastNewRanked > 0 ? 1 : 0);
+    const kept = [...this.entries.values()]
+      .sort((a, b) => rank(b) - rank(a) || (b.lastFetched ?? 0) - (a.lastFetched ?? 0))
+      .slice(0, max);
+    this.entries = new Map(kept.map((e) => [e.tag, e]));
+  }
+
   toJSON(): QueueEntry[] { return [...this.entries.values()]; }
 }

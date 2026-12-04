@@ -36,3 +36,15 @@ describe('PlayerQueue', () => {
     expect(new PlayerQueue(q.toJSON()).toJSON()).toEqual(q.toJSON());
   });
 });
+
+describe('PlayerQueue.prune', () => {
+  it('keeps at most max entries, dropping idle fetched players first', () => {
+    const q = new PlayerQueue();
+    q.add('#ACTIVE', 'mythic'); q.markFetched('#ACTIVE', 10, 5, 'mythic');
+    q.add('#IDLE_OLD', 'mythic'); q.markFetched('#IDLE_OLD', 1, 0, 'mythic');
+    q.add('#IDLE_NEW', 'mythic'); q.markFetched('#IDLE_NEW', 9, 0, 'mythic');
+    q.add('#NEVER', 'diamond');
+    q.prune(3);
+    expect(q.toJSON().map((e) => e.tag).sort()).toEqual(['#ACTIVE', '#IDLE_NEW', '#NEVER']);
+  });
+});

@@ -1,0 +1,23 @@
+[
+ {
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "blueprint",
+  "axes": "mid/geometric-sans/neutral",
+  "nav": "top bar with tabs and tag field",
+  "footer": "disclaimer line",
+  "imagery": "none",
+  "photos": [],
+  "signature": "win-rate interval as a dimension string on a shared axis",
+  "sections": [
+   "draft register",
+   "advice table",
+   "prep table",
+   "method"
+  ],
+  "waived": [],
+  "prompt": "Brawl Stars ranked draft assistant, technical",
+  "date": "2026-12-04",
+  "mode": "build"
+ }
+]

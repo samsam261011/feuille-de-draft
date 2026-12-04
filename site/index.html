@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Feuille de draft, le bon pick classé à ton niveau</title>
+  <meta name="description" content="Quel brawleur prendre en classé, à ton rang, sur cette map, face à ces adversaires : des taux de victoire tirés de vraies parties.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="bar__in">
+      <a class="wordmark" href="#/draft" aria-label="Feuille de draft, accueil">Feuille de draft</a>
+      <nav class="tabs" aria-label="Sections">
+        <a href="#/draft" data-route="draft">Draft</a>
+        <a href="#/prep" data-route="prep">Préparation</a>
+        <a href="#/method" data-route="method">Méthode</a>
+      </nav>
+      <form class="tagform" id="tagform" autocomplete="off">
+        <label for="tag">Ton tag joueur</label>
+        <input id="tag" name="tag" type="text" inputmode="text" placeholder="#2PP" spellcheck="false">
+        <button type="submit" class="btn btn--quiet" id="tagbtn">Charger</button>
+        <output id="tagstatus" class="tagstatus" aria-live="polite"></output>
+      </form>
+    </div>
+  </header>
+
+  <main id="app" class="container">
+    <noscript><p class="note">Cet outil calcule les recommandations dans ton navigateur : active JavaScript pour l’utiliser.</p></noscript>
+  </main>
+
+  <footer class="foot container">
+    <p>This material is unofficial and is not endorsed by Supercell. For more information see Supercell's Fan Content Policy: <a href="https://www.supercell.com/fan-content-policy">www.supercell.com/fan-content-policy</a>.</p>
+  </footer>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

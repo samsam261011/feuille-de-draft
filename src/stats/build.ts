@@ -12,7 +12,7 @@ const files = (await readdir('data/raw')).filter((f) => f.endsWith('.jsonl') && 
 const matches: Match[] = [];
 for (const f of files)
   for (const line of (await readFile(`data/raw/${f}`, 'utf8')).split('\n'))
-    if (line) matches.push(JSON.parse(line));
+    if (line) { try { matches.push(JSON.parse(line)); } catch { /* a line still being written by the collector */ } }
 
 const stats = buildStats(matches, season);
 await mkdir(OUT, { recursive: true });

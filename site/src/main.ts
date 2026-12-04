@@ -1,0 +1,327 @@
+import { recommend, suggestBans, assistantMode, type Rec, type Slot } from '../../src/engine/recommend';
+import { nextTurn, pickSequence, sides } from '../../src/engine/draftOrder';
+import type { StatsFile } from '../../src/stats/aggregate';
+import { TIERS, type Tier } from '../../src/shared/types';
+import { tierOf } from '../../src/shared/tiers';
+
+type Meta = { generatedAt: string; rawMatches: number; gamesPerTier: Record<Tier, number>; mapPool: { map: string; mode: string }[] };
+type PlayerInfo = { tag: string; name: string; rank: number | null; playable: string[]; mastery: Record<string, number> };
+
+const TIER_LABEL: Record<Tier, string> = {
+  'bronze-gold': 'Bronze à Or', diamond: 'Diamant', mythic: 'Mythique', legendary: 'Légendaire', 'masters+': 'Masters et Pro',
+};
+const MODE_LABEL: Record<string, string> = {
+  gemGrab: 'Razzia de gemmes', brawlBall: 'Brawl Ball', heist: 'Braquage', bounty: 'Prime', hotZone: 'Zone réservée', knockout: 'Hors-jeu',
+};
+const MAX_BANS: Record<string, number> = { 'team-fill': 0, 'ban-then-fill': 3, 'full-draft': 6 };
+const SCALE = [0.35, 0.7]; // shared axis of every interval drawing
+
+const app = document.getElementById('app')!;
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const nice = (b: string) => b.toLowerCase().replace(/(^|[\s.&-])([a-z])/g, (m) => m.toUpperCase());
+const pct = (x: number) => (x * 100).toFixed(1).replace('.', ',') + ' %';
+
+// ---------- state (filters live in the URL) ----------
+const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
+const state = {
+  route: (location.hash.match(/^#\/(\w+)/)?.[1] ?? 'draft') as 'draft' | 'prep' | 'method',
+  tier: (TIERS.includes(params.get('tier') as Tier) ? params.get('tier') : 'mythic') as Tier,
+  map: params.get('map') ?? '',
+  solo: true,
+  weStart: true,
+  bans: [] as string[],
+  picks: [] as string[],
+  bansDone: false,
+  player: null as PlayerInfo | null,
+};
+let meta: Meta | null = null;
+const files = new Map<Tier, StatsFile>();
+let loadError = '';
+
+function syncUrl() {
+  const q = new URLSearchParams({ tier: state.tier, ...(state.map ? { map: state.map } : {}) });
+  history.replaceState(null, '', `#/${state.route}?${q}`);
+}
+
+async function loadTier(t: Tier) {
+  if (files.has(t)) return files.get(t)!;
+  const r = await fetch(`./stats/${encodeURIComponent(t)}.json`);
+  if (!r.ok) throw new Error(`stats ${t}: ${r.status}`);
+  const f = (await r.json()) as StatsFile;
+  files.set(t, f);
+  return f;
+}
+
+async function boot() {
+  app.innerHTML = skeleton();
+  try {
+    const r = await fetch('./stats/meta.json');
+    if (!r.ok) throw new Error('meta ' + r.status);
+    meta = await r.json();
+    await Promise.all([loadTier(state.tier), loadTier('masters+')]);
+  } catch (e) {
+    loadError = String(e);
+  }
+  render();
+}
+
+// ---------- rendering ----------
+function render() {
+  document.querySelectorAll<HTMLAnchorElement>('.tabs a').forEach((a) => a.toggleAttribute('aria-current', a.dataset.route === state.route));
+  if (loadError) { app.innerHTML = errorView(); return; }
+  app.innerHTML = state.route === 'prep' ? prepView() : state.route === 'method' ? methodView() : draftView();
+  syncUrl();
+}
+
+function skeleton() {
+  return `<div class="sheet" aria-busy="true"><div class="sk sk--block"></div><div class="sk sk--table"></div></div>`;
+}
+
+function errorView() {
+  return `<section class="state" role="alert"><h1>Stats indisponibles</h1>
+    <p>Les fichiers de stats n'ont pas pu être chargés (${esc(loadError)}). Lance une collecte puis le calcul des stats, et recharge la page.</p>
+    <button type="button" class="btn" data-act="reload">Recharger</button></section>`;
+}
+
+function controlsBlock(withDraftControls: boolean) {
+  const pool = meta?.mapPool ?? [];
+  const mode = assistantMode(state.tier);
+  return `
+  <div class="titleblock">
+    <div class="cell">
+      <label for="tier">Rang</label>
+      <select id="tier" name="tier">${TIERS.map((t) => `<option value="${t}" ${t === state.tier ? 'selected' : ''}>${TIER_LABEL[t]}</option>`).join('')}</select>
+    </div>
+    <div class="cell cell--wide">
+      <label for="map">Map</label>
+      <input id="map" name="map" list="maps" value="${esc(state.map)}" placeholder="Tape 2 ou 3 lettres" autocomplete="off" spellcheck="false">
+      <datalist id="maps">${pool.map((m) => `<option value="${esc(m.map)}">${esc(MODE_LABEL[m.mode] ?? m.mode)}</option>`).join('')}</datalist>
+    </div>
+    ${withDraftControls ? `
+    <fieldset class="cell">
+      <legend>Partie</legend>
+      <label class="radio"><input type="radio" name="solo" value="1" ${state.solo ? 'checked' : ''}> Solo</label>
+      <label class="radio"><input type="radio" name="solo" value="0" ${!state.solo ? 'checked' : ''}> Groupe</label>
+    </fieldset>
+    ${mode === 'full-draft' ? `
+    <fieldset class="cell">
+      <legend>Qui pick en premier</legend>
+      <label class="radio"><input type="radio" name="start" value="1" ${state.weStart ? 'checked' : ''}> Nous</label>
+      <label class="radio"><input type="radio" name="start" value="0" ${!state.weStart ? 'checked' : ''}> Eux</label>
+    </fieldset>` : ''}` : ''}
+  </div>`;
+}
+
+function draftView() {
+  const mode = assistantMode(state.tier);
+  const maxBans = MAX_BANS[mode];
+  const phase = phaseOf();
+  const stats = files.get(state.tier);
+  const ref = files.get('masters+');
+  const mapKnown = !!(stats && state.map && stats.maps[state.map]);
+
+  // who is the next pick for, and what slot logic applies
+  let allies: string[], enemies: string[], slot: Slot, turnNote: string;
+  if (mode === 'full-draft') {
+    ({ allies, enemies } = sides(state.weStart, state.picks));
+    const turn = nextTurn(state.weStart, state.picks.length);
+    const nextOurs = pickSequence(state.weStart).findIndex((s, i) => i >= state.picks.length && s === 'us');
+    slot = nextOurs === 0 ? 'first' : nextOurs === 5 ? 'last' : 'middle';
+    turnNote = !turn ? 'Draft complet.' : turn.side === 'us' ? `À vous : pick ${turn.index + 1} sur 6.` : `Au tour d'en face : pick ${turn.index + 1} sur 6.`;
+  } else {
+    allies = state.picks; enemies = []; slot = 'first';
+    turnNote = mode === 'ban-then-fill'
+      ? 'Diamant : une manche, les bans adverses sont cachés, puis tout le monde choisit à l’aveugle.'
+      : 'Bronze à Or : pas de ban, tu vois seulement les choix de tes coéquipiers.';
+  }
+
+  const register = `
+  <section class="register" aria-labelledby="reg-h">
+    <h2 id="reg-h">Feuille de draft</h2>
+    <p class="turn">${esc(turnNote)}</p>
+    ${maxBans ? `<div class="row"><span class="row__k">Bans</span><ol class="slots">${Array.from({ length: maxBans }, (_, i) =>
+      `<li class="slot ${i === state.bans.length && phase === 'bans' ? 'slot--next' : ''}">${state.bans[i] ? esc(nice(state.bans[i])) : '<span class="slot__empty">libre</span>'}</li>`).join('')}</ol></div>` : ''}
+    <div class="row"><span class="row__k">${mode === 'full-draft' ? 'Picks dans l’ordre' : 'Picks de ton équipe'}</span>
+      <ol class="slots">${(mode === 'full-draft' ? pickSequence(state.weStart) : ['us', 'us']).map((side, i) =>
+        `<li class="slot ${side === 'us' ? 'slot--us' : 'slot--them'} ${i === state.picks.length && phase === 'picks' ? 'slot--next' : ''}">
+          <span class="slot__side">${side === 'us' ? 'Nous' : 'Eux'}</span>${state.picks[i] ? esc(nice(state.picks[i])) : '<span class="slot__empty">à venir</span>'}</li>`).join('')}</ol>
+    </div>
+    <form class="entry" id="entry" autocomplete="off">
+      <label for="brawler">${phase === 'bans' ? 'Brawleur banni' : 'Brawleur choisi'}</label>
+      <div class="entry__row">
+        <input id="brawler" name="brawler" list="brawlers" placeholder="Tape et Entrée" spellcheck="false" ${mapKnown ? '' : 'disabled'}>
+        <button type="submit" class="btn" ${mapKnown ? '' : 'disabled'}>Ajouter</button>
+        <button type="button" class="btn btn--quiet" data-act="undo" ${state.bans.length + state.picks.length ? '' : 'disabled'}>Annuler</button>
+        ${phase === 'bans' ? `<button type="button" class="btn btn--quiet" data-act="skipbans">Passer aux picks</button>` : ''}
+      </div>
+      <datalist id="brawlers">${allBrawlers().map((b) => `<option value="${esc(nice(b))}">`).join('')}</datalist>
+      <p class="hint" id="entry-msg" aria-live="polite"></p>
+    </form>
+  </section>`;
+
+  let advice: string;
+  if (!stats) advice = '';
+  else if (!state.map) advice = emptyAdvice('Choisis la map', 'La map s’affiche au début du draft : tape ses premières lettres, les conseils apparaissent ici aussitôt.');
+  else if (!mapKnown) advice = emptyAdvice('Pas encore de parties sur cette map', `Aucune partie ${TIER_LABEL[state.tier]} collectée sur « ${state.map} ». Choisis une map de la liste.`);
+  else if (phase === 'bans') {
+    const bans = suggestBans({ tier: state.tier, map: state.map, solo: state.solo, bans: state.bans, allies: [], enemies: [], slot }, stats);
+    advice = `<section class="advice" aria-labelledby="adv-h"><h2 id="adv-h">Bans conseillés</h2>
+      <p class="lead">Prends le premier encore libre : chaque joueur bannit un brawleur.</p>
+      <ol class="banlist">${bans.map((b) => { const s = stats.maps[state.map].brawlers[b]; const br = stats.maps[state.map].bans[b] ?? 0;
+        return `<li><span class="name">${esc(nice(b))}</span><span class="num">${pct(s.w)}</span><span class="meta">banni dans ${pct(br)} des parties, pris dans ${pct(s.pick)}</span></li>`; }).join('')}</ol></section>`;
+  } else {
+    const recs = recommend({ tier: state.tier, map: state.map, solo: state.solo, bans: state.bans, allies, enemies, slot, pool: state.player?.playable, mastery: state.player?.mastery }, stats, ref ?? stats);
+    advice = recsTable(recs, slot, mode === 'full-draft' && !state.solo);
+  }
+
+  return `<div class="sheet">
+    <div class="col col--left">${controlsBlock(true)}${register}</div>
+    <div class="col col--right">${advice}</div>
+  </div>`;
+}
+
+function emptyAdvice(title: string, line: string) {
+  return `<section class="advice advice--empty"><h2>${esc(title)}</h2><p>${esc(line)}</p></section>`;
+}
+
+function interval(lo: number, hi: number, w: number) {
+  const x = (v: number) => Math.max(0, Math.min(100, ((v - SCALE[0]) / (SCALE[1] - SCALE[0])) * 100));
+  return `<span class="iv" role="img" aria-label="entre ${pct(lo)} et ${pct(hi)}">
+    <span class="dim" style="left:${x(lo)}%;right:${100 - x(hi)}%"></span><span class="iv__mark" style="left:${x(w)}%"></span></span>`;
+}
+
+function recsTable(recs: Rec[], slot: Slot, group: boolean) {
+  if (!recs.length) return emptyAdvice('Aucun choix possible', 'Tous tes brawleurs jouables sont pris ou bannis, ou ton compte n’en a aucun au niveau 11.');
+  const slotLine = { first: 'Premier pick : un choix fort et difficile à contrer.', middle: 'Pick du milieu : équilibre entre contrer et rester sûr.', last: 'Dernier pick : on vise le contre des adversaires connus.' }[slot];
+  return `<section class="advice" aria-labelledby="adv-h">
+    <h2 id="adv-h">${group ? 'Pick conseillé pour ton équipe' : 'Ton pick'}</h2>
+    <p class="lead">${slotLine}</p>
+    <table class="recs">
+      <thead><tr><th scope="col">Brawleur</th><th scope="col" class="r">Victoire</th><th scope="col">Fourchette, de ${pct(SCALE[0])} à ${pct(SCALE[1])}</th><th scope="col" class="r">Parties</th><th scope="col">Pourquoi</th></tr></thead>
+      <tbody>${recs.map((r) => `<tr class="${r.level === 'mode' ? 'is-thin' : ''}">
+        <th scope="row"><span class="name">${esc(nice(r.brawler))}</span>${r.tie ? '<span class="flag">à égalité</span>' : ''}${r.trap ? '<span class="flag flag--trap">piège à ton niveau</span>' : ''}</th>
+        <td class="r num">${pct(r.w)}</td>
+        <td>${interval(r.lo, r.hi, r.w)}</td>
+        <td class="r num">${Math.round(r.n)}</td>
+        <td class="why">${r.reasons.slice(1).map(esc).join(', ') || (r.level === 'mode' ? 'peu de parties sur cette map' : 'fort sur cette map à ton niveau')}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+    ${recs.some((r) => r.tie) ? '<p class="hint">À égalité : l’écart est dans le bruit, prends celui que tu maîtrises.</p>' : ''}
+  </section>`;
+}
+
+function prepView() {
+  const stats = files.get(state.tier)!;
+  const ref = files.get('masters+')!;
+  const m = state.map ? stats.maps[state.map] : undefined;
+  const body = !state.map ? emptyAdvice('Choisis une map', 'Tous les brawleurs de la map, à ton rang, comparés aux Masters et Pro.')
+    : !m ? emptyAdvice('Pas encore de parties sur cette map', 'Choisis une map de la liste.')
+    : `<section class="advice"><h2>${esc(state.map)}</h2>
+      <p class="lead">${esc(MODE_LABEL[m.mode] ?? m.mode)}, ${Math.round(m.games)} parties ${TIER_LABEL[state.tier]}.</p>
+      <table class="recs recs--full"><thead><tr><th scope="col">Brawleur</th><th scope="col" class="r">Victoire</th><th scope="col">Fourchette</th><th scope="col" class="r">Parties</th><th scope="col" class="r">Pris</th><th scope="col" class="r">Banni</th><th scope="col" class="r">Masters et Pro</th></tr></thead>
+      <tbody>${Object.entries(m.brawlers).sort((a, b) => (b[1].n >= 30 ? 1 : 0) - (a[1].n >= 30 ? 1 : 0) || b[1].w - a[1].w).map(([b, s]) => {
+        const rw = ref.maps[state.map]?.brawlers[b]?.w;
+        return `<tr class="${s.level === 'mode' ? 'is-thin' : ''}"><th scope="row"><span class="name">${esc(nice(b))}</span>${s.stale ? '<span class="flag">avant le patch</span>' : ''}</th>
+          <td class="r num">${pct(s.w)}</td><td>${interval(s.lo, s.hi, s.w)}</td><td class="r num">${Math.round(s.n)}</td>
+          <td class="r num">${pct(s.pick)}</td><td class="r num">${pct(m.bans[b] ?? 0)}</td><td class="r num">${rw === undefined ? 'n/d' : pct(rw)}</td></tr>`;
+      }).join('')}</tbody></table>
+      <p class="hint">Lignes atténuées : moins de 30 parties sur cette map, le chiffre s’appuie surtout sur le mode.</p></section>`;
+  return `<div class="sheet"><div class="col col--left">${controlsBlock(false)}</div><div class="col col--right">${body}</div></div>`;
+}
+
+function methodView() {
+  const g = meta!.gamesPerTier;
+  const when = new Date(meta!.generatedAt).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
+  return `<article class="prose">
+    <h1>D’où viennent les chiffres</h1>
+    <p class="lead">Des parties classées réelles, lues dans l’API officielle, comptées par rang.</p>
+    <table class="recs recs--narrow"><caption>Parties analysées, mise à jour du ${esc(when)}</caption>
+      <thead><tr><th scope="col">Rang</th><th scope="col" class="r">Parties</th></tr></thead>
+      <tbody>${TIERS.map((t) => `<tr><th scope="row">${TIER_LABEL[t]}</th><td class="r num">${g[t] ?? 0}</td></tr>`).join('')}</tbody></table>
+    <h2>Ce qui est compté</h2>
+    <p>Chaque partie est comptée une fois, même vue chez six joueurs. Les trois manches d’un BO3 valent une série. Un même joueur pèse au plus 30 parties par brawleur et par map. Les égalités ne comptent pas.</p>
+    <p>Le rang d’une partie est le rang médian du lobby. Avec peu de parties, un taux est ramené vers celui du même brawleur sur les autres maps, puis sur les autres rangs.</p>
+    <h2>Les limites</h2>
+    <p>L’API ne donne pas l’ordre des picks : la position joue sur le score, pas sur les pourcentages. Un contre est une association, pas une preuve : le meilleur joueur pick souvent en dernier.</p>
+  </article>`;
+}
+
+function allBrawlers(): string[] {
+  const s = files.get(state.tier);
+  const set = new Set<string>();
+  if (s) for (const m of Object.values(s.maps)) for (const b of Object.keys(m.brawlers)) set.add(b);
+  return [...set].sort();
+}
+
+function phaseOf(): 'bans' | 'picks' {
+  return !state.bansDone && state.picks.length === 0 && state.bans.length < MAX_BANS[assistantMode(state.tier)] ? 'bans' : 'picks';
+}
+
+// ---------- events ----------
+app.addEventListener('change', async (e) => {
+  const t = e.target as HTMLInputElement;
+  if (t.name === 'tier') { state.tier = t.value as Tier; state.bans = []; state.picks = []; state.bansDone = false; await loadTier(state.tier).catch((x) => (loadError = String(x))); render(); }
+  if (t.name === 'map') { state.map = t.value.trim(); render(); document.getElementById('brawler')?.focus(); }
+  if (t.name === 'solo') { state.solo = t.value === '1'; render(); }
+  if (t.name === 'start') { state.weStart = t.value === '1'; render(); }
+});
+
+app.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = document.getElementById('brawler') as HTMLInputElement | null;
+  if (!input) return;
+  const name = allBrawlers().find((b) => b === input.value.trim().toUpperCase()) ?? allBrawlers().find((b) => b.startsWith(input.value.trim().toUpperCase()));
+  const msg = document.getElementById('entry-msg')!;
+  if (!name) { msg.textContent = `« ${input.value} » ne correspond à aucun brawleur.`; input.setAttribute('aria-invalid', 'true'); return; }
+  if ([...state.bans, ...state.picks].includes(name)) { msg.textContent = `${nice(name)} est déjà pris ou banni.`; input.setAttribute('aria-invalid', 'true'); return; }
+  const mode = assistantMode(state.tier);
+  const phase = phaseOf();
+  if (phase === 'bans') state.bans.push(name);
+  else if (state.picks.length < (mode === 'full-draft' ? 6 : 2)) state.picks.push(name);
+  render();
+  document.getElementById('brawler')?.focus();
+});
+
+app.addEventListener('click', (e) => {
+  const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
+  if (act === 'undo') { if (state.picks.length) state.picks.pop(); else { state.bansDone = false; state.bans.pop(); } render(); document.getElementById('brawler')?.focus(); }
+  if (act === 'skipbans') { state.bansDone = true; render(); document.getElementById('brawler')?.focus(); }
+  if (act === 'reload') location.reload();
+});
+
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'z' && state.route === 'draft') { e.preventDefault(); (document.querySelector('[data-act="undo"]') as HTMLButtonElement | null)?.click(); }
+});
+
+window.addEventListener('hashchange', () => {
+  state.route = (location.hash.match(/^#\/(\w+)/)?.[1] ?? 'draft') as typeof state.route;
+  render();
+});
+
+// ---------- player tag ----------
+document.getElementById('tagform')!.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = document.getElementById('tag') as HTMLInputElement;
+  const btn = document.getElementById('tagbtn') as HTMLButtonElement;
+  const out = document.getElementById('tagstatus')!;
+  if (!input.value.trim()) { out.textContent = 'Entre ton tag, par exemple #2PP.'; return; }
+  btn.setAttribute('aria-busy', 'true'); btn.disabled = true; out.textContent = 'Lecture du compte…';
+  try {
+    const r = await fetch('/api/player/' + encodeURIComponent(input.value.trim()));
+    if (r.status === 404) throw new Error('Tag introuvable : vérifie-le dans ton profil en jeu.');
+    if (!r.ok) throw new Error('Le compte n’a pas pu être lu, réessaie dans une minute.');
+    state.player = await r.json();
+    const t = state.player!.rank ? tierOf(state.player!.rank) : null;
+    if (t) { state.tier = t; await loadTier(t); }
+    out.textContent = `${state.player!.name}, ${state.player!.playable.length} brawleurs jouables${t ? ', ' + TIER_LABEL[t] : ''}`;
+    localStorage.setItem('tag', input.value.trim());
+    render();
+  } catch (x) {
+    out.textContent = (x as Error).message;
+  } finally {
+    btn.removeAttribute('aria-busy'); btn.disabled = false;
+  }
+});
+(document.getElementById('tag') as HTMLInputElement).value = localStorage.getItem('tag') ?? '';
+
+boot();

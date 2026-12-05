@@ -170,6 +170,7 @@ function draftView() {
     <div class="setting voice"><span class="setting__k">Saisie à la voix</span>
       <button type="button" class="btn ${voice.on ? '' : 'btn--quiet'}" data-act="voice" aria-pressed="${voice.on}" ${voiceSupported ? '' : 'disabled'}>${voice.on ? 'Voix activée' : 'Activer la voix'}</button>
       <output class="voice__heard" aria-live="polite">${esc(voice.status)}</output>
+      ${voice.fix ? `<span class="voice__fix"><span class="setting__k">Pas ${esc(nice(voice.fix.name))} ?</span>${voice.fix.alts.map((a) => `<button type="button" class="btn btn--quiet" data-fix="${esc(a)}">${esc(nice(a))}</button>`).join('')}</span>` : ''}
     </div>
   </div>`;
 
@@ -420,15 +421,24 @@ function resetDraft() { state.bans = []; state.picks = []; state.bansDone = fals
 // ---------- voice: say the map, the bans, then the picks ----------
 const SR: any = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
 const voiceSupported = !!SR;
-const voice = { on: false, status: voiceSupported ? '' : 'La voix demande Chrome, Edge ou Safari.', rec: null as any };
+const voice = { on: false, status: voiceSupported ? '' : 'La voix demande Chrome, Edge ou Safari.', rec: null as any, fix: null as null | { name: string; alts: string[] } };
 
-function applyHeard(transcript: string) {
-  const heard = parseSpeech(transcript, allBrawlers(), (meta?.mapPool ?? []).map((m) => m.map));
-  if (!heard.length) { voice.status = `Entendu : « ${transcript.trim()} », aucun nom reconnu`; render(); return; }
+function applyHeard(alternatives: string[]) {
+  const taken = new Set([...state.bans, ...state.picks]);
+  const available = allBrawlers().filter((b) => !taken.has(b)); // a name already used can't be said again
+  const heard = parseSpeech(alternatives, available, (meta?.mapPool ?? []).map((m) => m.map));
+  voice.fix = null;
+  if (!heard.length) { voice.status = `Entendu : « ${alternatives[0].trim()} », aucun nom reconnu`; render(); return; }
   const done: string[] = [];
   for (const h of heard) {
     if (h.kind === 'map') { state.map = h.value; done.push(h.value); }
-    else if (h.kind === 'brawler') { if (state.map) { addBrawlerSilent(h.value); done.push(nice(h.value)); } }
+    else if (h.kind === 'brawler') {
+      if (state.map) {
+        addBrawlerSilent(h.value); done.push(nice(h.value));
+        // not fully sure: keep the best guess, offer the next two as one-click fixes
+        if ((h.score ?? 1) < 0.9 && h.alts?.length) voice.fix = { name: h.value, alts: h.alts };
+      }
+    }
     else if (h.value === 'undo') { if (state.picks.length) state.picks.pop(); else { state.bans.pop(); state.bansDone = false; } done.push('annulé'); }
     else if (h.value === 'bans-done') { state.bansDone = true; done.push('bans finis'); }
     else if (h.value === 'reset') { state.bans = []; state.picks = []; state.bansDone = false; done.push('nouveau draft'); }
@@ -439,11 +449,11 @@ function applyHeard(transcript: string) {
 
 function startVoice() {
   const rec = new SR();
-  rec.lang = 'fr-FR'; rec.continuous = true; rec.interimResults = true;
+  rec.lang = 'fr-FR'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 5;
   rec.onresult = (e: any) => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
-      if (r.isFinal) applyHeard(r[0].transcript);
+      if (r.isFinal) applyHeard(Array.from({ length: r.length }, (_, k) => r[k].transcript));
       else { voice.status = `J’écoute : « ${r[0].transcript.trim()} »`; const o = document.querySelector('.voice__heard'); if (o) o.textContent = voice.status; }
     }
   };
@@ -476,6 +486,12 @@ app.addEventListener('input', (e) => {
 
 app.addEventListener('click', (e) => {
   const el = e.target as HTMLElement;
+  const fix = el.closest<HTMLButtonElement>('[data-fix]');
+  if (fix && voice.fix) {
+    const from = voice.fix.name, to = fix.dataset.fix!;
+    for (const list of [state.bans, state.picks]) { const i = list.indexOf(from); if (i >= 0) list[i] = to; }
+    voice.status = `Corrigé : ${nice(to)}`; voice.fix = null; render(); return;
+  }
   const take = el.closest<HTMLButtonElement>('[data-take]');
   if (take) { state.bansDone = true; addBrawler(take.dataset.take!); return; } // "Je le prends" is always our pick
   const pick = el.closest<HTMLButtonElement>('[data-pick]');

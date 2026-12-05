@@ -6,7 +6,7 @@ const maps = ['Hard Rock Mine', 'Gem Fort', 'Pinball Dreams', 'Out in the Open']
 
 describe('parseSpeech', () => {
   it('finds brawlers in order, even several in one sentence', () => {
-    expect(parseSpeech('mortis et piper', brawlers, maps)).toEqual([{ kind: 'brawler', value: 'MORTIS' }, { kind: 'brawler', value: 'PIPER' }]);
+    expect(parseSpeech('mortis et piper', brawlers, maps).map((h) => h.value)).toEqual(['MORTIS', 'PIPER']);
   });
   it('matches multi-word and punctuated names', () => {
     expect(parseSpeech('el primo', brawlers, maps)[0].value).toBe('EL PRIMO');
@@ -29,9 +29,9 @@ describe('parseSpeech', () => {
     expect(parseSpeech('colt', brawlers, maps)[0].value).toBe('COLT');
   });
   it('recognises maps and commands', () => {
-    expect(parseSpeech('hard rock mine', brawlers, maps)).toEqual([{ kind: 'map', value: 'Hard Rock Mine' }]);
-    expect(parseSpeech('annule', brawlers, maps)).toEqual([{ kind: 'command', value: 'undo' }]);
-    expect(parseSpeech('bans finis', brawlers, maps)).toEqual([{ kind: 'command', value: 'bans-done' }]);
-    expect(parseSpeech('nouveau draft', brawlers, maps)).toEqual([{ kind: 'command', value: 'reset' }]);
+    expect(parseSpeech('hard rock mine', brawlers, maps).map((h) => [h.kind, h.value])).toEqual([['map', 'Hard Rock Mine']]);
+    expect(parseSpeech('annule', brawlers, maps).map((h) => h.value)).toEqual(['undo']);
+    expect(parseSpeech('bans finis', brawlers, maps).map((h) => h.value)).toEqual(['bans-done']);
+    expect(parseSpeech('nouveau draft', brawlers, maps).map((h) => h.value)).toEqual(['reset']);
   });
 });

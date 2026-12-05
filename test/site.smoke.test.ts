@@ -99,7 +99,7 @@ describe.runIf(hasStats)('site smoke test on real stats', () => {
   it('fills bans then picks from what the player says', async () => {
     (document.querySelector('[data-act="reset"]') as HTMLButtonElement | null)?.click(); await tick();
     (document.querySelector('[data-act="voice"]') as HTMLButtonElement).click(); await tick();
-    const say = async (t: string) => { (window as any).__rec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: t }], { isFinal: true })] }); await tick(); };
+    const say = async (t: string, ...alts: string[]) => { (window as any).__rec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: t }, ...alts.map((a) => ({ transcript: a }))], { isFinal: true })] }); await tick(); };
     const names = [...document.querySelectorAll('#bgrid .bbtn')].map((b) => (b as HTMLElement).dataset.pick!);
     await say(`${names[5].toLowerCase()} et ${names[6].toLowerCase()}`);
     expect(document.querySelector('.strip--bans')!.textContent!.toUpperCase()).toContain(names[5]);
@@ -108,6 +108,13 @@ describe.runIf(hasStats)('site smoke test on real stats', () => {
     await say(names[7].toLowerCase());
     expect(document.querySelector('.strip:not(.strip--bans)')!.textContent!.toUpperCase()).toContain(names[7]);
     expect(document.querySelector('.voice__heard')!.textContent).toMatch(/Compris/);
+    await say('la cade', 'arcade');
+    expect(document.querySelector('.strip:not(.strip--bans)')!.textContent!.toUpperCase()).toContain('8-BIT');
+    await say('annule');
+    await say('mortisse');
+    const fixBtn = document.querySelector('[data-fix]') as HTMLButtonElement | null;
+    if (fixBtn) { const alt = fixBtn.dataset.fix!; fixBtn.click(); await tick(); expect(document.querySelector('.strip:not(.strip--bans)')!.textContent!.toUpperCase()).toContain(alt); }
+    await say('annule');
     await say('annule');
     expect(document.querySelector('.strip:not(.strip--bans)')!.textContent!.toUpperCase()).not.toContain(names[7]);
     (document.querySelector('[data-act="voice"]') as HTMLButtonElement).click(); await tick();

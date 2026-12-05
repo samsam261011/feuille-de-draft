@@ -62,3 +62,14 @@ describe('PlayerQueue profile refresh', () => {
     expect(q.needsProfile('#A', 2)).toBe(true);
   });
 });
+
+describe('PlayerQueue tier priority', () => {
+  it('favours high tiers: Mythic+ counts weigh half, so they are served until they hold twice as many games', () => {
+    const q = new PlayerQueue();
+    q.add('#M', 'mythic'); q.add('#D', 'diamond');
+    const c = counts({ mythic: 1500, diamond: 1000, 'bronze-gold': 99999, legendary: 99999, 'masters+': 99999 });
+    expect(q.next(1, 0, c)).toEqual(['#M']);
+    const c2 = counts({ mythic: 2500, diamond: 1000, 'bronze-gold': 99999, legendary: 99999, 'masters+': 99999 });
+    expect(q.next(1, 0, c2)).toEqual(['#D']);
+  });
+});

@@ -6,6 +6,8 @@ const H = 3600_000;
 const ACTIVE_INTERVAL = 2 * H;
 const IDLE_INTERVAL = 24 * H;
 const PROFILE_INTERVAL = 24 * H;
+/** High tiers have fewer players and the draft matters most there: aim for twice as many games. */
+const TIER_PRIORITY: Partial<Record<Tier, number>> = { mythic: 2, legendary: 2, 'masters+': 2 };
 
 export class PlayerQueue {
   private entries = new Map<string, QueueEntry>();
@@ -27,7 +29,7 @@ export class PlayerQueue {
       const overdue = e.lastFetched === null
         ? Number.MAX_SAFE_INTEGER
         : now - e.lastFetched - (e.lastNewRanked > 0 ? ACTIVE_INTERVAL : IDLE_INTERVAL);
-      if (overdue >= 0) due.push({ e, overdue, weight: e.tier ? counts[e.tier] : -1 });
+      if (overdue >= 0) due.push({ e, overdue, weight: e.tier ? counts[e.tier] / (TIER_PRIORITY[e.tier] ?? 1) : -1 });
     }
     due.sort((a, b) => a.weight - b.weight || b.overdue - a.overdue);
     return due.slice(0, n).map((d) => d.e.tag);

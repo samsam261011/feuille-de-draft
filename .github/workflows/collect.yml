@@ -1,6 +1,7 @@
 name: collect
 on:
-  schedule: [{ cron: '17 * * * *' }]
+  # Every 30 min: with one run at a time (concurrency) and one queued, collection runs back to back.
+  schedule: [{ cron: '7,37 * * * *' }]
   workflow_dispatch: {}
 permissions: { contents: write }
 concurrency: { group: collect, cancel-in-progress: false }

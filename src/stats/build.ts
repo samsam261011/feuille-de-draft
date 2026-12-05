@@ -27,12 +27,19 @@ for (const t of TIERS) await writeFile(`${OUT}/${t}.json`, JSON.stringify(stats[
 
 const since = new Date(Date.now() - POOL_DAYS * 86_400_000).toISOString();
 const pool = new Map<string, string>();
-for (const m of matches) if (m.time >= since) pool.set(m.map, m.mode);
+const mapIds = new Map<string, number>();
+const brawlerIds: Record<string, number> = {};
+for (const m of matches) {
+  if (m.time >= since) pool.set(m.map, m.mode);
+  if (m.mapId) mapIds.set(m.map, m.mapId);
+  for (const p of m.teams.flat()) if (p.brawlerId) brawlerIds[p.brawler] = p.brawlerId;
+}
 const meta = {
   generatedAt: new Date().toISOString(),
   rawMatches: matches.length,
   gamesPerTier: Object.fromEntries(TIERS.map((t) => [t, Math.round(stats[t].games)])),
-  mapPool: [...pool].map(([map, mode]) => ({ map, mode })).sort((a, b) => a.mode.localeCompare(b.mode) || a.map.localeCompare(b.map)),
+  brawlerIds,
+  mapPool: [...pool].map(([map, mode]) => ({ map, mode, id: mapIds.get(map) ?? null })).sort((a, b) => a.mode.localeCompare(b.mode) || a.map.localeCompare(b.map)),
   reference: 'masters+',
 };
 await writeFile(`${OUT}/meta.json`, JSON.stringify(meta, null, 1));

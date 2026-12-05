@@ -36,13 +36,13 @@ describe.runIf(hasStats)('site smoke test on real stats', () => {
     (document.querySelector('[data-act="skipbans"]') as HTMLButtonElement).click();
     (document.querySelector('input[name="start"][value="0"]') as HTMLInputElement).click();
     (document.querySelector('input[name="start"][value="0"]') as HTMLInputElement).dispatchEvent(new Event('change', { bubbles: true }));
-    const first = document.querySelector('.banlist') ? '' : (document.querySelector('#brawlers option') as HTMLOptionElement).value;
-    const input = document.getElementById('brawler') as HTMLInputElement;
-    input.value = first;
-    document.getElementById('entry')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    const btn = document.querySelector('#bgrid .bbtn:not(:disabled)') as HTMLButtonElement;
+    const first = btn.dataset.pick!;
+    btn.click();
     await tick();
     const pickRow = [...document.querySelectorAll('.row')].at(-1)!;
-    expect(pickRow.querySelectorAll('.slot')[0].textContent).toMatch(new RegExp(first, 'i'));
+    expect(pickRow.querySelectorAll('.slot')[0].textContent!.toUpperCase()).toContain(first);
+    expect((document.querySelector(`#bgrid [data-pick="${first}"]`) as HTMLButtonElement).disabled).toBe(true);
     const cards = document.querySelectorAll('.cards .card');
     expect(cards.length).toBeGreaterThan(0);
     expect(document.querySelectorAll('.card .iv .dim').length).toBe(cards.length);
@@ -50,12 +50,24 @@ describe.runIf(hasStats)('site smoke test on real stats', () => {
     expect(document.querySelector('.advice h2')?.textContent).toMatch(/pick/i);
   });
 
-  it('rejects an unknown brawler with a message', async () => {
+  it('filters the grid and explains when nothing matches', async () => {
     const input = document.getElementById('brawler') as HTMLInputElement;
     input.value = 'zzzz';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(document.querySelectorAll('#bgrid .bbtn:not([hidden])').length).toBe(0);
     document.getElementById('entry')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await tick();
-    expect(document.getElementById('entry-msg')!.textContent).toMatch(/aucun brawleur/);
+    expect(document.getElementById('entry-msg')!.textContent).toMatch(/Aucun brawleur/);
+  });
+
+  it('lets you change the map with a click', async () => {
+    (document.querySelector('[data-act="changemap"]') as HTMLButtonElement).click();
+    await tick();
+    const mapBtns = document.querySelectorAll('.mapgrid .mapbtn');
+    expect(mapBtns.length).toBeGreaterThan(5);
+    (mapBtns[0] as HTMLButtonElement).click();
+    await tick();
+    expect(document.querySelector('.mapsel b')!.textContent).toBe((mapBtns[0] as HTMLElement).dataset.map);
   });
 
   it('shows an invitation on the profile tab before a tag is loaded', async () => {

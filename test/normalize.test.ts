@@ -38,3 +38,9 @@ describe('player stats', () => {
     expect(normalizeBattle(items[1], '#EEE')!.teams[0][0].st).toBeUndefined();
   });
 });
+
+describe('map id', () => {
+  it('keeps event.id as mapId for map pictures', () => {
+    expect(normalizeBattle(items[0], '#AAA')!.mapId).toBe(1);
+  });
+});

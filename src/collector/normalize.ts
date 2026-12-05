@@ -58,6 +58,7 @@ export function normalizeBattle(item: unknown, ownerTag: string): Match | null {
   return {
     key: matchKey(time, teams.flat().map((p: Player) => p.tag)),
     time, mode, map,
+    ...(Number.isInteger(it.event?.id) ? { mapId: it.event.id } : {}),
     type: battle.type,
     teams: teams as [Player[], Player[]],
     winner: winner as 0 | 1 | null,

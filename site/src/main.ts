@@ -5,7 +5,11 @@ import type { StatsFile } from '../../src/stats/aggregate';
 import { TIERS, type Tier } from '../../src/shared/types';
 import { tierOf } from '../../src/shared/tiers';
 
-type Meta = { generatedAt: string; rawMatches: number; gamesPerTier: Record<Tier, number>; mapPool: { map: string; mode: string }[] };
+type Meta = { generatedAt: string; rawMatches: number; gamesPerTier: Record<Tier, number>; mapPool: { map: string; mode: string; id: number | null }[]; brawlerIds?: Record<string, number> };
+
+// Pictures from Brawlify's public CDN (free to use, assets from the game and Supercell's fan kit).
+const brawlerImg = (b: string) => { const id = meta?.brawlerIds?.[b]; return id ? `https://cdn.brawlify.com/brawlers/borderless/${id}.png` : ''; };
+const mapImg = (id: number | null) => (id ? `https://cdn.brawlify.com/maps/regular/${id}.png` : '');
 type Agg = { games: number; wins: number; k: number | null; d: number | null; dd: number | null };
 type Personal = { games: number; wins: number; rank: number | null; brawlers: Record<string, Agg>; maps: Record<string, { mode: string; games: number; wins: number }> };
 type Unlocked = Record<string, { gadgets: [string[], number]; starPowers: [string[], number]; gears: [string[], number]; hyperCharges: [string[], number] }>;
@@ -97,14 +101,19 @@ function controlsBlock(withDraftControls: boolean) {
   const mode = assistantMode(state.tier);
   return `
   <div class="titleblock">
-    <div class="cell">
-      <label for="tier">Rang</label>
-      <select id="tier" name="tier">${TIERS.map((t) => `<option value="${t}" ${t === state.tier ? 'selected' : ''}>${TIER_LABEL[t]}</option>`).join('')}</select>
-    </div>
-    <div class="cell cell--wide">
-      <label for="map">Map</label>
-      <input id="map" name="map" list="maps" value="${esc(state.map)}" placeholder="Tape 2 ou 3 lettres" autocomplete="off" spellcheck="false">
-      <datalist id="maps">${pool.map((m) => `<option value="${esc(m.map)}">${esc(MODE_LABEL[m.mode] ?? m.mode)}</option>`).join('')}</datalist>
+    <fieldset class="cell cell--full">
+      <legend>Rang</legend>
+      <div class="seg">${TIERS.map((t) => `<label class="seg__opt"><input type="radio" name="tier" value="${t}" ${t === state.tier ? 'checked' : ''}><span>${TIER_LABEL[t]}</span></label>`).join('')}</div>
+    </fieldset>
+    <div class="cell cell--full">
+      <span class="cell__k">Map</span>
+      ${state.map ? `<div class="mapsel">
+          ${mapImg(pool.find((m) => m.map === state.map)?.id ?? null) ? `<img src="${mapImg(pool.find((m) => m.map === state.map)!.id)}" alt="" width="48" height="64" loading="lazy">` : ''}
+          <span><b>${esc(state.map)}</b><br><span class="muted">${esc(MODE_LABEL[pool.find((m) => m.map === state.map)?.mode ?? ''] ?? '')}</span></span>
+          <button type="button" class="btn btn--quiet" data-act="changemap">Changer de map</button></div>`
+        : `<div class="mapgrid">${pool.map((m) => `<button type="button" class="mapbtn" data-map="${esc(m.map)}">
+            ${mapImg(m.id) ? `<img src="${mapImg(m.id)}" alt="" width="96" height="128" loading="lazy">` : '<span class="mapbtn__noimg"></span>'}
+            <span class="mapbtn__name">${esc(m.map)}</span><span class="mapbtn__mode">${esc(MODE_LABEL[m.mode] ?? m.mode)}</span></button>`).join('')}</div>`}
     </div>
     ${withDraftControls ? `
     <fieldset class="cell">
@@ -156,15 +165,18 @@ function draftView() {
           <span class="slot__side">${side === 'us' ? 'Nous' : 'Eux'}</span>${state.picks[i] ? esc(nice(state.picks[i])) : '<span class="slot__empty">à venir</span>'}</li>`).join('')}</ol>
     </div>
     <form class="entry" id="entry" autocomplete="off">
-      <label for="brawler">${phase === 'bans' ? 'Brawleur banni' : 'Brawleur choisi'}</label>
+      <p class="entry__k">${!mapKnown ? 'Choisis d’abord la map.' : phase === 'bans' ? 'Clique le brawleur banni.' : 'Clique le brawleur choisi.'}</p>
       <div class="entry__row">
-        <input id="brawler" name="brawler" list="brawlers" placeholder="Tape et Entrée" spellcheck="false" ${mapKnown ? '' : 'disabled'}>
-        <button type="submit" class="btn" ${mapKnown ? '' : 'disabled'}>Ajouter</button>
+        <input id="brawler" name="brawler" type="search" aria-label="Filtrer les brawleurs" placeholder="Filtrer (facultatif)" spellcheck="false" ${mapKnown ? '' : 'disabled'}>
         <button type="button" class="btn btn--quiet" data-act="undo" ${state.bans.length + state.picks.length ? '' : 'disabled'}>Annuler</button>
         ${phase === 'bans' ? `<button type="button" class="btn btn--quiet" data-act="skipbans">Passer aux picks</button>` : ''}
       </div>
-      <datalist id="brawlers">${allBrawlers().map((b) => `<option value="${esc(nice(b))}">`).join('')}</datalist>
       <p class="hint" id="entry-msg" aria-live="polite"></p>
+      ${mapKnown ? `<div class="bgrid" id="bgrid">${pickerOrder().map((b) => {
+        const taken = [...state.bans, ...state.picks].includes(b);
+        const img = brawlerImg(b);
+        return `<button type="button" class="bbtn" data-pick="${esc(b)}" data-name="${esc(b.toLowerCase())}" ${taken ? 'disabled' : ''} title="${esc(nice(b))}">
+          ${img ? `<img src="${img}" alt="" width="56" height="56" loading="lazy">` : ''}<span>${esc(nice(b))}</span></button>`; }).join('')}</div>` : ''}
     </form>
   </section>`;
 
@@ -310,6 +322,22 @@ function methodView() {
   </article>`;
 }
 
+/** Brawlers for the picker: most picked on this map at this rank first. */
+function pickerOrder(): string[] {
+  const m = files.get(state.tier)?.maps[state.map];
+  const all = allBrawlers();
+  return m ? all.sort((a, b) => (m.brawlers[b]?.pick ?? 0) - (m.brawlers[a]?.pick ?? 0)) : all;
+}
+
+function addBrawler(name: string) {
+  const msg = document.getElementById('entry-msg');
+  if ([...state.bans, ...state.picks].includes(name)) { if (msg) msg.textContent = `${nice(name)} est déjà pris ou banni.`; return; }
+  const mode = assistantMode(state.tier);
+  if (phaseOf() === 'bans') state.bans.push(name);
+  else if (state.picks.length < (mode === 'full-draft' ? 6 : 2)) state.picks.push(name);
+  render();
+}
+
 function allBrawlers(): string[] {
   const s = files.get(state.tier);
   const set = new Set<string>();
@@ -325,29 +353,35 @@ function phaseOf(): 'bans' | 'picks' {
 app.addEventListener('change', async (e) => {
   const t = e.target as HTMLInputElement;
   if (t.name === 'tier') { state.tier = t.value as Tier; state.bans = []; state.picks = []; state.bansDone = false; await loadTier(state.tier).catch((x) => (loadError = String(x))); render(); }
-  if (t.name === 'map') { state.map = t.value.trim(); render(); document.getElementById('brawler')?.focus(); }
   if (t.name === 'solo') { state.solo = t.value === '1'; render(); }
   if (t.name === 'start') { state.weStart = t.value === '1'; render(); }
 });
 
+// Enter in the filter adds the first brawler still visible (keyboard shortcut).
 app.addEventListener('submit', (e) => {
   e.preventDefault();
-  const input = document.getElementById('brawler') as HTMLInputElement | null;
-  if (!input) return;
-  const name = allBrawlers().find((b) => b === input.value.trim().toUpperCase()) ?? allBrawlers().find((b) => b.startsWith(input.value.trim().toUpperCase()));
+  const first = document.querySelector<HTMLButtonElement>('#bgrid .bbtn:not([hidden]):not(:disabled)');
   const msg = document.getElementById('entry-msg')!;
-  if (!name) { msg.textContent = `« ${input.value} » ne correspond à aucun brawleur.`; input.setAttribute('aria-invalid', 'true'); return; }
-  if ([...state.bans, ...state.picks].includes(name)) { msg.textContent = `${nice(name)} est déjà pris ou banni.`; input.setAttribute('aria-invalid', 'true'); return; }
-  const mode = assistantMode(state.tier);
-  const phase = phaseOf();
-  if (phase === 'bans') state.bans.push(name);
-  else if (state.picks.length < (mode === 'full-draft' ? 6 : 2)) state.picks.push(name);
-  render();
+  if (!first) { msg.textContent = 'Aucun brawleur ne correspond à ce filtre.'; return; }
+  addBrawler(first.dataset.pick!);
   document.getElementById('brawler')?.focus();
 });
 
+app.addEventListener('input', (e) => {
+  const t = e.target as HTMLInputElement;
+  if (t.id !== 'brawler') return;
+  const q = t.value.trim().toLowerCase();
+  document.querySelectorAll<HTMLButtonElement>('#bgrid .bbtn').forEach((b) => { b.hidden = !!q && !b.dataset.name!.includes(q); });
+});
+
 app.addEventListener('click', (e) => {
-  const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
+  const el = e.target as HTMLElement;
+  const pick = el.closest<HTMLButtonElement>('[data-pick]');
+  if (pick && !pick.disabled) { addBrawler(pick.dataset.pick!); return; }
+  const mapBtn = el.closest<HTMLElement>('[data-map]');
+  if (mapBtn) { state.map = mapBtn.dataset.map!; render(); return; }
+  const act = el.closest<HTMLElement>('[data-act]')?.dataset.act;
+  if (act === 'changemap') { state.map = ''; render(); return; }
   if (act === 'undo') { if (state.picks.length) state.picks.pop(); else { state.bansDone = false; state.bans.pop(); } render(); document.getElementById('brawler')?.focus(); }
   if (act === 'skipbans') { state.bansDone = true; render(); document.getElementById('brawler')?.focus(); }
   if (act === 'reload') location.reload();

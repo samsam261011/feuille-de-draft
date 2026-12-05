@@ -18,6 +18,7 @@ export type Match = {
   time: string; // ISO
   mode: string;
   map: string;
+  mapId?: number; // event.id, used to show the map picture (absent before v2)
   type: 'soloRanked' | 'teamRanked';
   teams: [Player[], Player[]];
   winner: 0 | 1 | null; // null = draw

@@ -1,12 +1,12 @@
 {
- "generatedAt": "2026-12-05T00:10:35.967Z",
- "rawMatches": 82877,
+ "generatedAt": "2026-12-05T01:00:14.633Z",
+ "rawMatches": 174965,
  "gamesPerTier": {
-  "bronze-gold": 16350,
-  "diamond": 16272,
-  "mythic": 6969,
-  "legendary": 7031,
-  "masters+": 6890
+  "bronze-gold": 24099,
+  "diamond": 24777,
+  "mythic": 10655,
+  "legendary": 10812,
+  "masters+": 10383
  },
  "mapPool": [
   {

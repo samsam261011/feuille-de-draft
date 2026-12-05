@@ -2,6 +2,7 @@
  * nav: top bar, wordmark, three tabs, tag field · signature: each pick's win-rate interval drawn as a dimension string on one shared scale · states: loading, empty, error, full · blueprint: cyanotype
  * axes: mid/geometric-sans/neutral · posture: drenched · contrast: pass · v2.0.0 */
 /* Hallmark · dismissed F1 · the footer quotes Supercell’s required disclaimer verbatim, straight apostrophe included */
+/* Hallmark · dismissed F4 · the ink fill on .seg__btn marks the selected option of a two-way click-mode toggle, not a second primary button */
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 · weakest: H, the advice table competes with the register; the register stays in keylines only and the table owns the heavy rule */
 @import url("../tokens.css");
 @import url("../base.css");

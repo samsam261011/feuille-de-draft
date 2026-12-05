@@ -85,3 +85,30 @@ describe('review fixes (engine)', () => {
     expect(r[0].tie).toBe(true);
   });
 });
+
+describe('v2: mastery level and personal results', () => {
+  const withSplit = (w: number, exp: number, nov: number, n = 100): BrawlerStat => ({ ...b(w), exp: { w: exp, n }, nov: { w: nov, n } });
+  it('uses the split rate that matches the player level', () => {
+    const s = stats('mythic', { MORTIS: withSplit(0.53, 0.57, 0.46), PAM: b(0.52) });
+    const r = recommend({ ...base, masteryLevel: { MORTIS: 'nov' } }, s, s);
+    expect(r[0].brawler).toBe('PAM');
+    expect(r.find((x) => x.brawler === 'MORTIS')!.basis).toBe('nov');
+    const r2 = recommend({ ...base, masteryLevel: { MORTIS: 'exp' } }, s, s);
+    expect(r2[0].brawler).toBe('MORTIS');
+    expect(r2[0].w).toBeCloseTo(0.57, 5);
+  });
+  it('falls back to the overall rate when the split has under 30 games', () => {
+    const s = stats('mythic', { MORTIS: withSplit(0.53, 0.7, 0.4, 10) });
+    const r = recommend({ ...base, masteryLevel: { MORTIS: 'exp' } }, s, s);
+    expect(r[0].basis).toBe('all');
+    expect(r[0].w).toBeCloseTo(0.53, 5);
+  });
+  it('blends in personal results from 10 games, and reports them', () => {
+    const s = stats('mythic', { GUS: b(0.55), PAM: b(0.53) });
+    const r = recommend({ ...base, personal: { PAM: { games: 40, wins: 32 } } }, s, s);
+    expect(r[0].brawler).toBe('PAM');
+    expect(r[0].you).toEqual({ games: 40, wins: 32 });
+    const few = recommend({ ...base, personal: { PAM: { games: 5, wins: 5 } } }, s, s);
+    expect(few[0].brawler).toBe('GUS');
+  });
+});

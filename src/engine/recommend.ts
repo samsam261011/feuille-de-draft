@@ -1,5 +1,6 @@
 import type { Tier } from '../shared/types';
-import { MIN_GAMES, type StatsFile } from '../stats/aggregate';
+import { MIN_GAMES, type StatsFile, type GameAvg } from '../stats/aggregate';
+import { shrink } from '../stats/shrink';
 
 export type Slot = 'first' | 'middle' | 'last';
 export type DraftState = {
@@ -12,8 +13,15 @@ export type DraftState = {
   slot: Slot;
   pool?: string[];                  // playable brawlers (power 11 + trial); undefined = all
   mastery?: Record<string, number>; // 0..1
+  masteryLevel?: Record<string, 'exp' | 'nov'>;                // the player's own level on each brawler (v2)
+  personal?: Record<string, { games: number; wins: number }>; // the player's own ranked results this season (v2)
 };
-export type Rec = { brawler: string; score: number; w: number; n: number; lo: number; hi: number; reasons: string[]; tie: boolean; trap: boolean; level: 'map' | 'mode' };
+export type Rec = {
+  brawler: string; score: number; w: number; n: number; lo: number; hi: number; reasons: string[]; tie: boolean; trap: boolean; level: 'map' | 'mode';
+  basis: 'exp' | 'nov' | 'all';                  // which rate w comes from
+  you?: { games: number; wins: number };          // the player's own results with this brawler
+  avg?: GameAvg;                                  // average in-game stats on this map and tier
+};
 
 const MASTERY_WEIGHT = 0.02;
 const TRAP_GAP = 0.03;
@@ -36,8 +44,20 @@ export function recommend(state: DraftState, stats: StatsFile, ref: StatsFile): 
   const recs: Rec[] = [];
   for (const [name, s] of Object.entries(map.brawlers)) {
     if (taken.has(name) || (pool && !pool.has(name))) continue;
-    const reasons: string[] = [`${pct(s.w)} sur cette map à ton niveau`];
-    let score = s.w;
+    // Rate that fits this player: split by mastery when measured on 30+ games, then their own results from 10 games.
+    let w = s.w, basis: Rec['basis'] = 'all';
+    const lvl = state.masteryLevel?.[name];
+    const split = lvl ? s[lvl] : undefined;
+    if (lvl && split && split.n >= MIN_GAMES) { w = split.w; basis = lvl; }
+    const reasons: string[] = [
+      `${pct(w)} sur cette map à ton niveau${basis === 'exp' ? ', chez ceux qui le maîtrisent' : basis === 'nov' ? ', chez ceux qui le découvrent' : ''}`,
+    ];
+    const you = state.personal?.[name];
+    if (you && you.games >= 10) {
+      w = shrink(you.wins, you.games, w, 20);
+      reasons.push(`toi : ${pct(you.wins / you.games)} sur ${you.games} parties`);
+    }
+    let score = w;
 
     for (const e of state.enemies) {
       const c = mode?.counters[name]?.[e];
@@ -70,7 +90,7 @@ export function recommend(state: DraftState, stats: StatsFile, ref: StatsFile): 
     const trap = refW !== undefined && refW - s.w >= TRAP_GAP;
     if (trap) reasons.push(`piège à ton niveau : ${pct(refW!)} chez les Masters+`);
     const shift = score - s.w;
-    recs.push({ brawler: name, score, w: s.w, n: s.n, lo: s.lo + shift, hi: s.hi + shift, reasons, tie: false, trap, level: s.level });
+    recs.push({ brawler: name, score, w, n: s.n, lo: s.lo + shift, hi: s.hi + shift, reasons, tie: false, trap, level: s.level, basis, you, avg: s.avg });
   }
 
   // Brawlers with too few games on this map never lead: reliable ones first, then by score.

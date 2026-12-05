@@ -1,109 +1,244 @@
 {
- "generatedAt": "2026-12-05T01:00:14.633Z",
- "rawMatches": 174965,
+ "generatedAt": "2026-12-05T02:35:33.302Z",
+ "rawMatches": 209962,
  "gamesPerTier": {
-  "bronze-gold": 24099,
-  "diamond": 24777,
-  "mythic": 10655,
-  "legendary": 10812,
-  "masters+": 10383
+  "bronze-gold": 31102,
+  "diamond": 31739,
+  "mythic": 13575,
+  "legendary": 13697,
+  "masters+": 13279
+ },
+ "brawlerIds": {
+  "SPIKE": 16000005,
+  "TRUNK": 16000096,
+  "BO": 16000014,
+  "POCO": 16000013,
+  "COLT": 16000001,
+  "EDGAR": 16000043,
+  "CHESTER": 16000063,
+  "BEA": 16000029,
+  "PIPER": 16000015,
+  "CROW": 16000012,
+  "MORTIS": 16000011,
+  "PENNY": 16000019,
+  "BYRON": 16000042,
+  "BROCK": 16000003,
+  "MANDY": 16000065,
+  "GRIFF": 16000050,
+  "LEON": 16000023,
+  "SANDY": 16000028,
+  "RICO": 16000004,
+  "GUS": 16000061,
+  "8-BIT": 16000027,
+  "BULL": 16000002,
+  "BIBI": 16000026,
+  "JESSIE": 16000007,
+  "SURGE": 16000038,
+  "NITA": 16000008,
+  "NORI": 16000107,
+  "DYNAMIKE": 16000009,
+  "ALLI": 16000095,
+  "SHELLY": 16000000,
+  "AMBER": 16000040,
+  "LOU": 16000041,
+  "GIGI": 16000100,
+  "MICO": 16000075,
+  "MR. P": 16000031,
+  "EMZ": 16000030,
+  "VINCE": 16000110,
+  "ANGELO": 16000079,
+  "KAZE": 16000094,
+  "COLETTE": 16000039,
+  "PIERCE": 16000099,
+  "SIRIUS": 16000102,
+  "CORDELIUS": 16000070,
+  "SQUEAK": 16000047,
+  "CHARLIE": 16000074,
+  "BUSTER": 16000062,
+  "MELODIE": 16000078,
+  "GENE": 16000021,
+  "NAJIA": 16000103,
+  "CARL": 16000025,
+  "MAX": 16000032,
+  "GRAY": 16000064,
+  "PEARL": 16000072,
+  "THUNDER FROGS": 16000111,
+  "KIT": 16000076,
+  "NANI": 16000036,
+  "TICK": 16000022,
+  "DARRYL": 16000018,
+  "SPROUT": 16000037,
+  "EL PRIMO": 16000010,
+  "RUFFS": 16000044,
+  "GALE": 16000035,
+  "BERRY": 16000082,
+  "FINX": 16000092,
+  "MINA": 16000097,
+  "LILY": 16000081,
+  "STARR NOVA": 16000105,
+  "LUMI": 16000091,
+  "R-T": 16000066,
+  "CHUCK": 16000073,
+  "STU": 16000045,
+  "BELLE": 16000046,
+  "OTIS": 16000059,
+  "LARRY & LAWRIE": 16000077,
+  "MOE": 16000084,
+  "BONNIE": 16000058,
+  "BARLEY": 16000006,
+  "JANET": 16000057,
+  "ZIGGY": 16000098,
+  "HANK": 16000069,
+  "FRANK": 16000020,
+  "FANG": 16000054,
+  "KENJI": 16000085,
+  "EVE": 16000056,
+  "OLLIE": 16000090,
+  "DOUG": 16000071,
+  "JUJU": 16000087,
+  "WILLOW": 16000067,
+  "MEEPLE": 16000089,
+  "ASH": 16000051,
+  "TARA": 16000017,
+  "BUZZ": 16000049,
+  "DRACO": 16000080,
+  "COSMO": 16000109,
+  "SHADE": 16000086,
+  "ROSA": 16000024,
+  "CLANCY": 16000083,
+  "GROM": 16000048,
+  "MEG": 16000052,
+  "BOLT": 16000106,
+  "GLOWY": 16000101,
+  "JACKY": 16000034,
+  "MAISIE": 16000068,
+  "LOLA": 16000053,
+  "WENDY": 16000108,
+  "DAMIAN": 16000104,
+  "SAM": 16000060,
+  "JAE-YONG": 16000093,
+  "PAM": 16000016
  },
  "mapPool": [
   {
    "map": "Dry Season",
-   "mode": "bounty"
+   "mode": "bounty",
+   "id": 15000083
   },
   {
    "map": "Hideout",
-   "mode": "bounty"
+   "mode": "bounty",
+   "id": 15000022
   },
   {
    "map": "Layer Cake",
-   "mode": "bounty"
+   "mode": "bounty",
+   "id": 15000082
   },
   {
    "map": "Shooting Star",
-   "mode": "bounty"
+   "mode": "bounty",
+   "id": 15000005
   },
   {
    "map": "Center Stage",
-   "mode": "brawlBall"
+   "mode": "brawlBall",
+   "id": 15000132
   },
   {
    "map": "Pinball Dreams",
-   "mode": "brawlBall"
+   "mode": "brawlBall",
+   "id": 15000118
   },
   {
    "map": "Sneaky Fields",
-   "mode": "brawlBall"
+   "mode": "brawlBall",
+   "id": 15000050
   },
   {
    "map": "Triple Dribble",
-   "mode": "brawlBall"
+   "mode": "brawlBall",
+   "id": 15000025
   },
   {
    "map": "Double Swoosh",
-   "mode": "gemGrab"
+   "mode": "gemGrab",
+   "id": 15000115
   },
   {
    "map": "Gem Fort",
-   "mode": "gemGrab"
+   "mode": "gemGrab",
+   "id": 15000010
   },
   {
    "map": "Hard Rock Mine",
-   "mode": "gemGrab"
+   "mode": "gemGrab",
+   "id": 15000007
   },
   {
    "map": "Undermine",
-   "mode": "gemGrab"
+   "mode": "gemGrab",
+   "id": 15000011
   },
   {
    "map": "Bridge Too Far",
-   "mode": "heist"
+   "mode": "heist",
+   "id": 15000072
   },
   {
    "map": "Hot Potato",
-   "mode": "heist"
+   "mode": "heist",
+   "id": 15000053
   },
   {
    "map": "Kaboom Canyon",
-   "mode": "heist"
+   "mode": "heist",
+   "id": 15000018
   },
   {
    "map": "Safe Zone",
-   "mode": "heist"
+   "mode": "heist",
+   "id": 15000019
   },
   {
    "map": "Dueling Beetles",
-   "mode": "hotZone"
+   "mode": "hotZone",
+   "id": 15000306
   },
   {
    "map": "Open Business",
-   "mode": "hotZone"
+   "mode": "hotZone",
+   "id": 15000292
   },
   {
    "map": "Parallel Plays",
-   "mode": "hotZone"
+   "mode": "hotZone",
+   "id": 15000293
   },
   {
    "map": "Ring of Fire",
-   "mode": "hotZone"
+   "mode": "hotZone",
+   "id": 15000300
   },
   {
    "map": "Belle's Rock",
-   "mode": "knockout"
+   "mode": "knockout",
+   "id": 15000368
   },
   {
    "map": "Flaring Phoenix",
-   "mode": "knockout"
+   "mode": "knockout",
+   "id": 15000440
   },
   {
    "map": "New Horizons",
-   "mode": "knockout"
+   "mode": "knockout",
+   "id": 15000703
   },
   {
    "map": "Out in the Open",
-   "mode": "knockout"
+   "mode": "knockout",
+   "id": 15000548
   }
  ],
  "reference": "masters+"

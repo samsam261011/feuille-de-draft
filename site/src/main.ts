@@ -551,7 +551,10 @@ document.getElementById('tagform')!.addEventListener('submit', async (e) => {
   if (!input.value.trim()) { out.textContent = 'Entre ton tag, par exemple #2PP.'; return; }
   btn.setAttribute('aria-busy', 'true'); btn.disabled = true; out.textContent = 'Lecture du compte…';
   try {
-    const r = await fetch('/api/player/' + encodeURIComponent(input.value.trim()));
+    const url = '/api/player/' + encodeURIComponent(input.value.trim());
+    let r = await fetch(url).catch(() => null);
+    if (!r || r.status >= 500) { await new Promise((ok) => setTimeout(ok, 800)); r = await fetch(url).catch(() => null); } // one retry on a hiccup
+    if (!r) throw new Error('Pas de connexion : vérifie ton internet et réessaie.');
     if (r.status === 404) throw new Error('Tag introuvable : vérifie-le dans ton profil en jeu.');
     if (!r.ok) throw new Error('Le serveur de Brawl Stars n’a pas répondu. Réessaie dans quelques secondes.');
     state.player = await r.json();

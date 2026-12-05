@@ -1,12 +1,12 @@
 {
- "generatedAt": "2026-12-05T19:10:59.653Z",
- "rawMatches": 484835,
+ "generatedAt": "2026-12-05T20:23:15.979Z",
+ "rawMatches": 492540,
  "gamesPerTier": {
   "bronze-gold": 60650,
-  "diamond": 61986,
-  "mythic": 43763,
-  "legendary": 44002,
-  "masters+": 43091
+  "diamond": 62192,
+  "mythic": 44860,
+  "legendary": 44956,
+  "masters+": 44203
  },
  "brawlerIds": {
   "SPIKE": 16000005,

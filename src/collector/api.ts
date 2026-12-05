@@ -44,6 +44,7 @@ export function createClient(opts: ClientOptions) {
     player: (tag: string) => get(`/players/${enc(tag)}`),
     battlelog: (tag: string) => get(`/players/${enc(tag)}/battlelog`),
     rankingsPlayers: (country: string) => get(`/rankings/${country}/players?limit=200`),
+    brawlers: () => get('/brawlers'),
   };
 }
 

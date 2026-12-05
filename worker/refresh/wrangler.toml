@@ -1,0 +1,8 @@
+name = "feuille-de-draft-refresh"
+main = "index.ts"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["23 * * * *"]
+
+# d1_databases binding added at deploy time (see Task 7)

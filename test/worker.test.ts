@@ -20,6 +20,7 @@ const client = (p: unknown = player) => ({
   player: async () => { if (!p) throw new NotFoundError('nf'); return p; },
   battlelog: async () => battlelog,
   rankingsPlayers: async () => ({ items: [] }),
+  brawlers: async () => ({ items: [{ name: 'GUS', gadgets: [{ name: 'G1' }, { name: 'G2' }], starPowers: [], gears: [], hyperCharges: [] }] }),
 });
 
 describe('lookupPlayer', () => {
@@ -37,5 +38,17 @@ describe('lookupPlayer', () => {
   });
   it('turns an unknown tag into a not_found error', async () => {
     await expect(lookupPlayer('#ZZZ', client(null) as any, season)).rejects.toThrow(NotFoundError);
+  });
+});
+
+describe('lookupPlayer v2 fields', () => {
+  it('derives the mastery level from trophies and prestige', async () => {
+    const r = await lookupPlayer('#ABC', client() as any, { ...season, mastery: { prestige: 1, trophies: 750 } } as any);
+    expect(r.masteryLevel.COLT).toBe('exp');
+    expect(r.masteryLevel.GUS).toBe('nov');
+  });
+  it('lists unlocked items against totals', async () => {
+    const r = await lookupPlayer('#ABC', client() as any, season as any);
+    expect(r.unlocked.GUS.gadgets[1]).toBe(2);
   });
 });

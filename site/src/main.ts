@@ -166,7 +166,7 @@ function draftView() {
   </div>`;
 
   const maps = `<section class="pane pane--maps" aria-labelledby="maps-h">
-    <h2 id="maps-h"><span class="step num">1</span>Map</h2>
+    <div class="pane__head"><h2 id="maps-h"><span class="step num">1</span>Map</h2>${state.map ? `<span class="turn">${esc(state.map)}</span>` : ''}</div>
     <div class="mapmodes">${[...byMode].map(([md, ms]) => `<div class="mapmode"><span class="mapmode__k">${esc(MODE_LABEL[md] ?? md)}</span>
       <div class="mapmode__row">${ms.map((m) => `<button type="button" class="mapbtn ${m.map === state.map ? 'is-on' : ''}" data-map="${esc(m.map)}" aria-pressed="${m.map === state.map}" title="${esc(m.map)}">
         ${mapImg(m.id) ? `<img src="${mapImg(m.id)}" alt="" width="64" height="64" loading="lazy">` : '<span class="mapbtn__noimg"></span>'}
@@ -174,7 +174,7 @@ function draftView() {
   </section>`;
 
   const draft = `<section class="pane pane--draft" aria-labelledby="draft-h">
-    <h2 id="draft-h"><span class="step num">2</span>Picks <span class="turn">${esc(turnNote)}</span></h2>
+    <div class="pane__head"><h2 id="draft-h"><span class="step num">2</span>Picks</h2><span class="turn">${esc(turnNote)}</span></div>
     <ol class="strip">${(mode === 'full-draft' ? pickSequence(state.weStart) : ['us', 'us']).map((side, i) => {
       const b = state.picks[i]; const img = b ? brawlerImg(b) : '';
       return `<li class="slot ${side === 'us' ? 'slot--us' : 'slot--them'} ${i === state.picks.length && phase === 'picks' ? 'slot--next' : ''}">

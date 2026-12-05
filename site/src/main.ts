@@ -4,6 +4,7 @@ import { nextTurn, pickSequence, sides } from '../../src/engine/draftOrder';
 import type { StatsFile } from '../../src/stats/aggregate';
 import { TIERS, type Tier } from '../../src/shared/types';
 import { tierOf } from '../../src/shared/tiers';
+import { parseSpeech } from '../../src/engine/voice';
 
 type Meta = { generatedAt: string; rawMatches: number; gamesPerTier: Record<Tier, number>; mapPool: { map: string; mode: string; id: number | null }[]; brawlerIds?: Record<string, number> };
 
@@ -165,6 +166,10 @@ function draftView() {
   const settings = `<div class="cockpit__settings">
     <div class="setting"><span class="setting__k">Rang</span>${seg('tier', TIERS.map((t) => [t, TIER_LABEL[t], t === state.tier]))}</div>
     <div class="setting"><span class="setting__k">Partie</span>${seg('solo', [['1', 'Solo', state.solo], ['0', 'Groupe', !state.solo]])}</div>
+    <div class="setting voice">
+      <button type="button" class="btn ${voice.on ? '' : 'btn--quiet'}" data-act="voice" aria-pressed="${voice.on}" ${voiceSupported ? '' : 'disabled'}>${voice.on ? 'Voix activée' : 'Activer la voix'}</button>
+      <output class="voice__heard" aria-live="polite">${esc(voice.status)}</output>
+    </div>
     ${mode === 'full-draft' ? `<div class="setting"><span class="setting__k">1er pick</span>${seg('start', [['1', 'Nous', state.weStart], ['0', 'Eux', !state.weStart]])}</div>` : ''}
   </div>`;
 
@@ -373,6 +378,14 @@ function pickerOrder(): string[] {
   return m ? all.sort((a, b) => (m.brawlers[b]?.pick ?? 0) - (m.brawlers[a]?.pick ?? 0)) : all;
 }
 
+/** Same as a click, without re-rendering (voice batches several names). */
+function addBrawlerSilent(name: string) {
+  if ([...state.bans, ...state.picks].includes(name)) return;
+  const mode = assistantMode(state.tier);
+  if (phaseOf() === 'bans') { state.bans.push(name); if (state.bans.length >= MAX_BANS[mode]) state.bansDone = true; }
+  else if (state.picks.length < (mode === 'full-draft' ? 6 : 2)) state.picks.push(name);
+}
+
 function addBrawler(name: string) {
   const msg = document.getElementById('entry-msg');
   if ([...state.bans, ...state.picks].includes(name)) { if (msg) msg.textContent = `${nice(name)} est déjà pris ou banni.`; return; }
@@ -401,6 +414,49 @@ app.addEventListener('change', async (e) => {
   if (t.name === 'start') { state.weStart = t.value === '1'; render(); }
 });
 
+function undo() { if (state.picks.length) state.picks.pop(); else { state.bans.pop(); state.bansDone = false; } render(); }
+function resetDraft() { state.bans = []; state.picks = []; state.bansDone = false; render(); }
+
+// ---------- voice: say the map, the bans, then the picks ----------
+const SR: any = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
+const voiceSupported = !!SR;
+const voice = { on: false, status: voiceSupported ? '' : 'La voix demande Chrome, Edge ou Safari.', rec: null as any };
+
+function applyHeard(transcript: string) {
+  const heard = parseSpeech(transcript, allBrawlers(), (meta?.mapPool ?? []).map((m) => m.map));
+  if (!heard.length) { voice.status = `Entendu : « ${transcript.trim()} », aucun nom reconnu`; render(); return; }
+  const done: string[] = [];
+  for (const h of heard) {
+    if (h.kind === 'map') { state.map = h.value; done.push(h.value); }
+    else if (h.kind === 'brawler') { if (state.map) { addBrawlerSilent(h.value); done.push(nice(h.value)); } }
+    else if (h.value === 'undo') { if (state.picks.length) state.picks.pop(); else { state.bans.pop(); state.bansDone = false; } done.push('annulé'); }
+    else if (h.value === 'bans-done') { state.bansDone = true; done.push('bans finis'); }
+    else if (h.value === 'reset') { state.bans = []; state.picks = []; state.bansDone = false; done.push('nouveau draft'); }
+  }
+  voice.status = done.length ? `Compris : ${done.join(', ')}` : 'Choisis d’abord la map (dis son nom).';
+  render();
+}
+
+function startVoice() {
+  const rec = new SR();
+  rec.lang = 'fr-FR'; rec.continuous = true; rec.interimResults = true;
+  rec.onresult = (e: any) => {
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) applyHeard(r[0].transcript);
+      else { voice.status = `J’écoute : « ${r[0].transcript.trim()} »`; const o = document.querySelector('.voice__heard'); if (o) o.textContent = voice.status; }
+    }
+  };
+  rec.onerror = (e: any) => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { voice.on = false; voice.status = 'Micro refusé : autorise-le dans le navigateur.'; render(); }
+  };
+  rec.onend = () => { if (voice.on) { try { rec.start(); } catch { /* already restarting */ } } }; // browsers stop after a silence
+  voice.rec = rec; voice.on = true; voice.status = 'J’écoute : dis la map, puis les bans, puis les picks.';
+  rec.start(); render();
+}
+
+function stopVoice() { voice.on = false; voice.rec?.stop(); voice.status = ''; render(); }
+
 // Enter in the filter adds the first brawler still visible (keyboard shortcut).
 app.addEventListener('submit', (e) => {
   e.preventDefault();
@@ -428,10 +484,11 @@ app.addEventListener('click', (e) => {
   if (mapBtn) { state.map = mapBtn.dataset.map!; render(); return; }
   const act = el.closest<HTMLElement>('[data-act]')?.dataset.act;
   if (act === 'changemap') { state.map = ''; render(); return; }
-  if (act === 'undo') { if (state.picks.length) state.picks.pop(); else { state.bans.pop(); state.bansDone = false; } render(); }
+  if (act === 'undo') undo();
+  if (act === 'voice') { if (voice.on) stopVoice(); else startVoice(); }
   if (act === 'bans-done') { state.bansDone = true; render(); }
   if (act === 'bans-edit') { state.bansDone = false; state.picks = []; render(); }
-  if (act === 'reset') { state.bans = []; state.picks = []; state.bansDone = false; render(); }
+  if (act === 'reset') resetDraft();
   if (act === 'reload') location.reload();
 });
 

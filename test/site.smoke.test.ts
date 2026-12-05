@@ -22,6 +22,9 @@ describe.runIf(hasStats)('site smoke test on real stats', () => {
     const meta = JSON.parse(readFileSync('site/public/stats/meta.json', 'utf8'));
     const mythic = JSON.parse(readFileSync('site/public/stats/mythic.json', 'utf8'));
     map = meta.mapPool.map((m: any) => m.map).find((m: string) => mythic.maps[m]);
+    // fake speech recognition, driven by the tests
+    (window as any).webkitSpeechRecognition = class { lang = ''; continuous = false; interimResults = false; onresult: any; onend: any; onerror: any;
+      start() { (window as any).__rec = this; } stop() {} };
     location.hash = `#/draft?tier=mythic&map=${encodeURIComponent(map)}`;
     await import('../site/src/main');
     for (let i = 0; i < 20 && !document.querySelector('.cockpit'); i++) await tick();
@@ -91,6 +94,23 @@ describe.runIf(hasStats)('site smoke test on real stats', () => {
     await tick();
     expect(document.querySelector('.mapbtn.is-on')!.getAttribute('data-map')).toBe(other.dataset.map);
     expect(document.querySelectorAll('.mapmodes .mapbtn').length).toBeGreaterThan(5);
+  });
+
+  it('fills bans then picks from what the player says', async () => {
+    (document.querySelector('[data-act="reset"]') as HTMLButtonElement | null)?.click(); await tick();
+    (document.querySelector('[data-act="voice"]') as HTMLButtonElement).click(); await tick();
+    const say = async (t: string) => { (window as any).__rec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: t }], { isFinal: true })] }); await tick(); };
+    const names = [...document.querySelectorAll('#bgrid .bbtn')].map((b) => (b as HTMLElement).dataset.pick!);
+    await say(`${names[5].toLowerCase()} et ${names[6].toLowerCase()}`);
+    expect(document.querySelector('.strip--bans')!.textContent!.toUpperCase()).toContain(names[5]);
+    expect(document.querySelector('.strip--bans')!.textContent!.toUpperCase()).toContain(names[6]);
+    await say('bans finis');
+    await say(names[7].toLowerCase());
+    expect(document.querySelector('.strip:not(.strip--bans)')!.textContent!.toUpperCase()).toContain(names[7]);
+    expect(document.querySelector('.voice__heard')!.textContent).toMatch(/Compris/);
+    await say('annule');
+    expect(document.querySelector('.strip:not(.strip--bans)')!.textContent!.toUpperCase()).not.toContain(names[7]);
+    (document.querySelector('[data-act="voice"]') as HTMLButtonElement).click(); await tick();
   });
 
   it('shows an invitation on the profile tab before a tag is loaded', async () => {

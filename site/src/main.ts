@@ -44,7 +44,7 @@ const state = {
   weStart: true,
   bans: [] as string[],
   picks: [] as string[],
-  clickMode: 'pick' as 'pick' | 'ban', // what a click in the grid records; bans are optional
+  bansDone: false, // the game reveals all bans at once, before any pick: clicks fill bans first until done
   player: null as PlayerInfo | null,
 };
 let meta: Meta | null = null;
@@ -153,6 +153,9 @@ function draftView() {
       : 'Bronze à Or : pas de ban, tu vois seulement les choix de tes coéquipiers.';
   }
 
+  if (maxBans && phase === 'bans') turnNote = mode === 'full-draft'
+    ? 'Bans : ils tombent tous en même temps. Clique-les dans n’importe quel ordre.'
+    : 'Bans de ton équipe : ceux d’en face sont cachés. Clique-les dans n’importe quel ordre.';
   const pool = meta?.mapPool ?? [];
   const byMode = new Map<string, typeof pool>();
   for (const m of pool) (byMode.get(m.mode) ?? byMode.set(m.mode, []).get(m.mode)!).push(m);
@@ -174,18 +177,20 @@ function draftView() {
   </section>`;
 
   const draft = `<section class="pane pane--draft" aria-labelledby="draft-h">
-    <div class="pane__head"><h2 id="draft-h"><span class="step num">2</span>Picks</h2><span class="turn">${esc(turnNote)}</span></div>
-    <ol class="strip">${(mode === 'full-draft' ? pickSequence(state.weStart) : ['us', 'us']).map((side, i) => {
+    <div class="pane__head"><h2 id="draft-h"><span class="step num">2</span>${maxBans ? 'Bans puis picks' : 'Picks'}</h2><span class="turn">${esc(turnNote)}</span></div>
+    ${maxBans ? `<div class="banrow ${phase === 'bans' ? 'is-active' : ''}" aria-label="${mode === 'full-draft' ? 'Bans, tous en même temps' : 'Bans de ton équipe'}" role="group">
+      <ol class="strip strip--bans" style="--n:${maxBans}">${Array.from({ length: maxBans }, (_, i) => { const b = state.bans[i]; const img = b ? brawlerImg(b) : '';
+        return `<li class="slot ${phase === 'bans' && i === state.bans.length ? 'slot--next' : ''}">${b ? `${img ? `<img src="${img}" alt="" width="32" height="32">` : ''}<span class="slot__name">${esc(nice(b))}</span>` : '<span class="slot__empty">ban</span>'}</li>`; }).join('')}</ol>
+      ${phase === 'bans' ? `<button type="button" class="btn btn--quiet" data-act="bans-done">Bans finis, aux picks</button>` : `<button type="button" class="btn btn--quiet" data-act="bans-edit" ${state.picks.length ? 'disabled' : ''}>Modifier les bans</button>`}
+    </div>` : ''}
+    <span class="setting__k">${mode === 'full-draft' ? 'Picks, dans l’ordre' : 'Picks de ton équipe'}</span>
+    <ol class="strip ${phase === 'bans' ? 'is-waiting' : ''}">${(mode === 'full-draft' ? pickSequence(state.weStart) : ['us', 'us']).map((side, i) => {
       const b = state.picks[i]; const img = b ? brawlerImg(b) : '';
       return `<li class="slot ${side === 'us' ? 'slot--us' : 'slot--them'} ${i === state.picks.length && phase === 'picks' ? 'slot--next' : ''}">
         <span class="slot__side">${side === 'us' ? 'Nous' : 'Eux'}</span>
         ${b ? `${img ? `<img src="${img}" alt="" width="40" height="40">` : ''}<span class="slot__name">${esc(nice(b))}</span>` : '<span class="slot__empty">à venir</span>'}</li>`; }).join('')}</ol>
-    ${maxBans && (state.bans.length || state.clickMode === 'ban') ? `<p class="bans"><span class="setting__k">Bans</span> ${state.bans.length ? state.bans.map((b) => esc(nice(b))).join(', ') : 'aucun pour l’instant'}</p>` : ''}
     <form class="entry" id="entry" autocomplete="off">
       <div class="entry__row">
-        ${maxBans ? `<div class="seg seg--small" role="group" aria-label="Ce que tu cliques">
-          <button type="button" class="seg__btn" data-act="mode-pick" aria-pressed="${phase === 'picks'}">Clic = pick</button>
-          <button type="button" class="seg__btn" data-act="mode-ban" aria-pressed="${phase === 'bans'}">Clic = ban</button></div>` : ''}
         <input id="brawler" name="brawler" type="search" aria-label="Filtrer les brawleurs" placeholder="Filtrer" spellcheck="false" ${mapKnown ? '' : 'disabled'}>
         <button type="button" class="btn btn--quiet" data-act="undo" ${state.bans.length + state.picks.length ? '' : 'disabled'}>Annuler</button>
         <button type="button" class="btn btn--quiet" data-act="reset" ${state.bans.length + state.picks.length ? '' : 'disabled'}>Nouveau</button>
@@ -237,7 +242,7 @@ function topThree(recs: Rec[]) {
         <span class="pick__why">${esc(why)}${r.tie ? ', à égalité' : ''}${r.trap ? ', piège à ton rang' : ''}</span>
       </div>
       <span class="pick__pct num">${pct(r.w)}</span>
-      <button type="button" class="btn ${i === 0 ? '' : 'btn--quiet'} pick__take" data-pick="${esc(r.brawler)}">Je le prends</button>
+      <button type="button" class="btn ${i === 0 ? '' : 'btn--quiet'} pick__take" data-take="${esc(r.brawler)}">Je le prends</button>
     </li>`; }).join('')}</ol>`;
 }
 
@@ -281,7 +286,7 @@ function recsTable(recs: Rec[], slot: Slot, group: boolean) {
         <span class="card__rank num">${i + 1}</span>
         <h3 class="card__name">${esc(nice(r.brawler))}</h3>
         <span class="card__pct num">${pct(r.w)}</span>
-        <button type="button" class="btn card__take" data-pick="${esc(r.brawler)}">Je le prends</button>
+        <button type="button" class="btn card__take" data-take="${esc(r.brawler)}">Je le prends</button>
       </div>
       <p class="card__says">${i === 0 && !r.tie ? 'Le meilleur choix ici. ' : r.tie ? 'À égalité avec les autres choix marqués : l’écart est trop faible pour trancher. ' : ''}Il gagne ${pct(r.w)} de ses parties sur cette map ${TIER_LABEL[state.tier] === 'Masters et Pro' ? 'en Masters et Pro' : 'en ' + TIER_LABEL[state.tier]}, ${who[r.basis]} <span class="muted">(${Math.round(r.n)} parties sur cette map${r.level === 'mode' ? ', c’est peu : le chiffre s’appuie surtout sur les autres maps du mode' : ''})</span>.</p>
       ${r.reasons.slice(1).length ? `<p class="card__why">${r.reasons.slice(1).map(esc).join(', ')}.</p>` : ''}
@@ -372,7 +377,7 @@ function addBrawler(name: string) {
   const msg = document.getElementById('entry-msg');
   if ([...state.bans, ...state.picks].includes(name)) { if (msg) msg.textContent = `${nice(name)} est déjà pris ou banni.`; return; }
   const mode = assistantMode(state.tier);
-  if (phaseOf() === 'bans') { state.bans.push(name); if (state.bans.length >= MAX_BANS[mode]) state.clickMode = 'pick'; }
+  if (phaseOf() === 'bans') { state.bans.push(name); if (state.bans.length >= MAX_BANS[mode]) state.bansDone = true; }
   else if (state.picks.length < (mode === 'full-draft' ? 6 : 2)) state.picks.push(name);
   render();
 }
@@ -385,13 +390,13 @@ function allBrawlers(): string[] {
 }
 
 function phaseOf(): 'bans' | 'picks' {
-  return state.clickMode === 'ban' && state.bans.length < MAX_BANS[assistantMode(state.tier)] ? 'bans' : 'picks';
+  return !state.bansDone && state.picks.length === 0 && state.bans.length < MAX_BANS[assistantMode(state.tier)] ? 'bans' : 'picks';
 }
 
 // ---------- events ----------
 app.addEventListener('change', async (e) => {
   const t = e.target as HTMLInputElement;
-  if (t.name === 'tier') { state.tier = t.value as Tier; state.bans = []; state.picks = []; state.clickMode = 'pick'; await loadTier(state.tier).catch((x) => (loadError = String(x))); render(); }
+  if (t.name === 'tier') { state.tier = t.value as Tier; state.bans = []; state.picks = []; state.bansDone = false; await loadTier(state.tier).catch((x) => (loadError = String(x))); render(); }
   if (t.name === 'solo') { state.solo = t.value === '1'; render(); }
   if (t.name === 'start') { state.weStart = t.value === '1'; render(); }
 });
@@ -415,15 +420,18 @@ app.addEventListener('input', (e) => {
 
 app.addEventListener('click', (e) => {
   const el = e.target as HTMLElement;
+  const take = el.closest<HTMLButtonElement>('[data-take]');
+  if (take) { state.bansDone = true; addBrawler(take.dataset.take!); return; } // "Je le prends" is always our pick
   const pick = el.closest<HTMLButtonElement>('[data-pick]');
   if (pick && !pick.disabled) { addBrawler(pick.dataset.pick!); return; }
   const mapBtn = el.closest<HTMLElement>('[data-map]');
   if (mapBtn) { state.map = mapBtn.dataset.map!; render(); return; }
   const act = el.closest<HTMLElement>('[data-act]')?.dataset.act;
   if (act === 'changemap') { state.map = ''; render(); return; }
-  if (act === 'undo') { if (state.clickMode === 'ban' && state.bans.length) state.bans.pop(); else if (state.picks.length) state.picks.pop(); else state.bans.pop(); render(); }
-  if (act === 'mode-pick' || act === 'mode-ban') { state.clickMode = act === 'mode-ban' ? 'ban' : 'pick'; render(); }
-  if (act === 'reset') { state.bans = []; state.picks = []; state.clickMode = 'pick'; render(); }
+  if (act === 'undo') { if (state.picks.length) state.picks.pop(); else { state.bans.pop(); state.bansDone = false; } render(); }
+  if (act === 'bans-done') { state.bansDone = true; render(); }
+  if (act === 'bans-edit') { state.bansDone = false; state.picks = []; render(); }
+  if (act === 'reset') { state.bans = []; state.picks = []; state.bansDone = false; render(); }
   if (act === 'reload') location.reload();
 });
 

@@ -37,23 +37,35 @@ describe.runIf(hasStats)('site smoke test on real stats', () => {
 
   it('takes a recommended brawler in one click on its card', async () => {
     const take = document.querySelector('.top3 .pick__take') as HTMLButtonElement;
-    const name = take.dataset.pick!;
+    const name = take.dataset.take!;
     take.click();
     await tick();
-    const pickRow = document.querySelector('.strip')!;
+    const pickRow = document.querySelector('.strip:not(.strip--bans)')!;
     expect(pickRow.textContent!.toUpperCase()).toContain(name);
-    (document.querySelector('[data-act="undo"]') as HTMLButtonElement).click();
+    expect(document.querySelector('.strip--bans')!.textContent!.toUpperCase()).not.toContain(name);
+    (document.querySelector('[data-act="reset"]') as HTMLButtonElement).click();
     await tick();
   });
 
+  it('sends the first clicks to the bans row, all at once and in any order, then to picks', async () => {
+    const grid = () => [...document.querySelectorAll('#bgrid .bbtn:not(:disabled)')] as HTMLButtonElement[];
+    const b1 = grid()[3].dataset.pick!; grid()[3].click(); await tick();
+    expect(document.querySelector('.strip--bans')!.textContent!.toUpperCase()).toContain(b1);
+    expect(document.querySelector('.strip:not(.strip--bans)')!.textContent).not.toMatch(new RegExp(b1, 'i'));
+    (document.querySelector('[data-act="bans-done"]') as HTMLButtonElement).click(); await tick();
+    expect(document.querySelector('[data-act="bans-edit"]')).not.toBeNull();
+    (document.querySelector('[data-act="reset"]') as HTMLButtonElement).click(); await tick();
+  });
+
   it('after skipping bans and entering one enemy pick, shows ranked picks with intervals', async () => {
+    (document.querySelector('[data-act="bans-done"]') as HTMLButtonElement).click(); await tick();
     (document.querySelector('input[name="start"][value="0"]') as HTMLInputElement).click();
     (document.querySelector('input[name="start"][value="0"]') as HTMLInputElement).dispatchEvent(new Event('change', { bubbles: true }));
     const btn = document.querySelector('#bgrid .bbtn:not(:disabled)') as HTMLButtonElement;
     const first = btn.dataset.pick!;
     btn.click();
     await tick();
-    const pickRow = document.querySelector('.strip')!;
+    const pickRow = document.querySelector('.strip:not(.strip--bans)')!;
     expect(pickRow.querySelectorAll('.slot')[0].textContent!.toUpperCase()).toContain(first);
     expect((document.querySelector(`#bgrid [data-pick="${first}"]`) as HTMLButtonElement).disabled).toBe(true);
     const cards = document.querySelectorAll('.cards .card');

@@ -310,3 +310,21 @@ body:has(.cockpit) .foot { padding-block: var(--space-sm); }
 body:has(.cockpit) .bar__in { max-width: 1920px; padding-inline: var(--space-lg); }
 .seg__btn { white-space: nowrap; }
 @media (max-height: 56rem) { .pane--draft .bbtn { min-height: 40px; } .pane--draft .bbtn img { max-width: 34px; } .pane--draft .bgrid { gap: var(--space-3xs); } }
+
+/* bans first, all at once; picks after */
+.banrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "k k" "strip btn"; gap: var(--space-2xs) var(--space-xs); align-items: center; padding: var(--space-2xs); border: var(--rule-hair) solid transparent; }
+.banrow > .setting__k { grid-area: k; }
+.banrow .strip--bans { grid-area: strip; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.banrow .btn { grid-area: btn; min-height: 36px; font-size: var(--text-sm); padding: 0 var(--space-sm); }
+.banrow.is-active { border-color: var(--color-ink); }
+.strip--bans .slot { min-height: 48px; background: var(--color-paper-3); }
+.strip--bans .slot img { width: 28px; height: 28px; }
+.strip.is-waiting { opacity: 0.55; }
+.banrow { grid-template-areas: "strip btn"; }
+@media (max-height: 56rem) {
+  .strip .slot { min-height: 46px; padding-block: var(--space-3xs); }
+  .strip .slot img { width: 26px; height: 26px; }
+  .strip--bans .slot { min-height: 40px; }
+  .pane--draft { gap: var(--space-2xs); }
+}
+@media (max-height: 56rem) { .pane--draft .bgrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 2.6rem), 1fr)); } }

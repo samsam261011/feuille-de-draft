@@ -166,11 +166,11 @@ function draftView() {
   const settings = `<div class="cockpit__settings">
     <div class="setting"><span class="setting__k">Rang</span>${seg('tier', TIERS.map((t) => [t, TIER_LABEL[t], t === state.tier]))}</div>
     <div class="setting"><span class="setting__k">Partie</span>${seg('solo', [['1', 'Solo', state.solo], ['0', 'Groupe', !state.solo]])}</div>
-    <div class="setting voice">
+    ${mode === 'full-draft' ? `<div class="setting"><span class="setting__k">1er pick</span>${seg('start', [['1', 'Nous', state.weStart], ['0', 'Eux', !state.weStart]])}</div>` : ''}
+    <div class="setting voice"><span class="setting__k">Saisie à la voix</span>
       <button type="button" class="btn ${voice.on ? '' : 'btn--quiet'}" data-act="voice" aria-pressed="${voice.on}" ${voiceSupported ? '' : 'disabled'}>${voice.on ? 'Voix activée' : 'Activer la voix'}</button>
       <output class="voice__heard" aria-live="polite">${esc(voice.status)}</output>
     </div>
-    ${mode === 'full-draft' ? `<div class="setting"><span class="setting__k">1er pick</span>${seg('start', [['1', 'Nous', state.weStart], ['0', 'Eux', !state.weStart]])}</div>` : ''}
   </div>`;
 
   const maps = `<section class="pane pane--maps" aria-labelledby="maps-h">

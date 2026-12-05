@@ -333,3 +333,5 @@ body:has(.cockpit) .bar__in { max-width: 1920px; padding-inline: var(--space-lg)
 .voice { gap: var(--space-sm); }
 .voice .btn { min-height: 36px; font-size: var(--text-sm); padding: 0 var(--space-md); }
 .voice__heard { font-size: var(--text-sm); color: var(--color-ink-2); max-width: 32rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cockpit__settings .voice { margin-left: auto; padding-left: var(--space-md); border-left: var(--rule-heavy) solid var(--color-rule); }
+.cockpit__settings .voice .btn[aria-pressed="false"] { border-color: var(--color-ink); border-width: var(--rule-heavy); }

@@ -1,0 +1,9 @@
+# Cloudflare Pages project (site + /api/player function)
+name = "feuille-de-draft"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "feuille-de-draft"
+database_id = "072fe4ef-8341-4abe-8d72-442bea39ba63"

@@ -5,4 +5,9 @@ compatibility_date = "2026-12-01"
 [triggers]
 crons = ["23 * * * *"]
 
-# d1_databases binding added at deploy time (see Task 7)
+
+
+[[d1_databases]]
+binding = "DB"
+database_name = "feuille-de-draft"
+database_id = "072fe4ef-8341-4abe-8d72-442bea39ba63"

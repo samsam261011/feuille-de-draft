@@ -215,3 +215,94 @@ a:hover { text-decoration-color: transparent; }
 .mapbtn { padding: var(--space-2xs); }
 .mapbtn img, .mapbtn__noimg { aspect-ratio: 1; }
 @media (prefers-reduced-motion: reduce) { .seg__btn { transition: none; } }
+
+/* ---------- v3: one-screen cockpit (everything in view, no scrolling) ----------
+   Fitts: big targets, close together. Hick: 3 answers, brawlers sorted by likelihood, maps grouped by mode.
+   Recognition: picture + name. Stable layout: nothing collapses or moves after a click. */
+:root { --bar-h: 52px; }
+main.container:has(.cockpit) { padding-block: var(--space-sm); max-width: 1920px; padding-inline: var(--space-lg); }
+.cockpit { display: grid; gap: var(--space-sm) var(--space-md); height: calc(100dvh - var(--bar-h) - var(--space-sm) * 2);
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 2fr) minmax(0, 1.25fr); grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "set set set" "maps draft advice"; min-height: 34rem; }
+.cockpit__settings { grid-area: set; display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-lg); align-items: center; }
+.setting { display: flex; align-items: center; gap: var(--space-xs); }
+.setting__k { font-size: var(--text-sm); font-weight: 500; color: var(--color-muted); white-space: nowrap; }
+.seg--bar { border: var(--rule-hair) solid var(--color-rule); }
+.seg--bar .seg__opt span { min-height: 36px; font-size: var(--text-sm); }
+.pane { min-height: 0; display: flex; flex-direction: column; gap: var(--space-xs); border-top: var(--rule-heavy) solid var(--color-rule); padding-top: var(--space-xs); overflow: auto; }
+.pane h2 { display: flex; align-items: baseline; gap: var(--space-xs); font-size: var(--text-lg); flex-wrap: wrap; }
+.pane h2 .turn { margin: 0; font: 500 var(--text-sm)/1.3 var(--font-body); text-transform: none; color: var(--color-ink-2); letter-spacing: 0; }
+.step { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; background: var(--color-ink); color: var(--color-accent-ink); font-size: var(--text-sm); }
+.pane--maps { grid-area: maps; } .pane--draft { grid-area: draft; } .pane--advice { grid-area: advice; }
+
+/* maps: grouped by mode, all 24 visible, the chosen one lights up and stays in place */
+.mapmodes { display: grid; gap: var(--space-xs); }
+.mapmode { display: grid; gap: var(--space-3xs); }
+.mapmode__k { font-size: var(--text-xs); font-weight: 500; color: var(--color-muted); }
+.mapmode__row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2xs); }
+.pane--maps .mapbtn { padding: var(--space-3xs); gap: var(--space-3xs); }
+.pane--maps .mapbtn img, .pane--maps .mapbtn__noimg { aspect-ratio: 1; max-height: 4.25rem; }
+.pane--maps .mapbtn__name { font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
+.mapbtn.is-on { background: var(--color-ink); color: var(--color-accent-ink); border-color: var(--color-ink); }
+
+/* draft strip + portrait grid */
+.strip { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-left: var(--rule-hair) solid var(--color-rule); border-top: var(--rule-hair) solid var(--color-rule); }
+.strip .slot { min-height: 64px; display: grid; justify-items: center; align-content: center; gap: var(--space-3xs); padding: var(--space-2xs); text-align: center; }
+.strip .slot img { width: 36px; height: 36px; object-fit: contain; }
+.slot__name { font-size: var(--text-xs); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.bans { margin: 0; font-size: var(--text-sm); }
+.pane--draft .entry { display: flex; flex-direction: column; gap: var(--space-2xs); min-height: 0; flex: 1; }
+.pane--draft .entry__row { align-items: center; }
+.pane--draft .entry__row input { flex: 1 1 8rem; min-height: 36px; }
+.pane--draft .entry__row .btn, .pane--draft .seg__btn { min-height: 36px; }
+.pane--draft .seg--small { margin: 0; flex: 0 0 auto; }
+.pane--draft .seg__btn { padding: 0 var(--space-sm); }
+.pane--draft .hint { margin: 0; min-height: 0; }
+.pane--draft .bgrid { margin: 0; max-height: none; flex: 1; min-height: 0; overflow: auto; align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 4.1rem), 1fr)); }
+.pane--draft .bbtn { padding: var(--space-3xs); }
+.pane--draft .bbtn img { max-width: 44px; }
+.bgrid.is-off { opacity: 0.35; }
+
+/* the answer at a glance */
+.howto { margin: 0; padding-left: var(--space-lg); display: grid; gap: var(--space-sm); font-size: var(--text-lg); }
+.howto b { font-weight: 500; }
+.banadv { display: grid; gap: var(--space-2xs); }
+.banadv .banchips { margin: 0; }
+.banadv .banchips li { padding-block: var(--space-3xs); }
+.top3 { list-style: none; margin: 0; padding: 0; display: grid; }
+.pick { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; grid-template-areas: "img body pct" "img take take"; align-items: center; gap: var(--space-2xs) var(--space-sm); padding-block: var(--space-sm); border-bottom: var(--rule-hair) solid var(--color-rule-2); }
+.pick img, .pick__noimg { grid-area: img; width: 56px; height: 56px; object-fit: contain; }
+.pick__body { grid-area: body; display: grid; min-width: 0; }
+.pick__name { font: 600 var(--text-xl)/1.05 var(--font-display); text-transform: uppercase; }
+.pick__why { font-size: var(--text-sm); color: var(--color-ink-2); }
+.pick__pct { grid-area: pct; font-size: var(--text-xl); }
+.pick__take { grid-area: take; justify-self: start; min-height: 36px; padding: 0 var(--space-sm); font-size: var(--text-sm); }
+.pick--best .pick__name, .pick--best .pick__pct { font-size: var(--text-2xl); }
+.pick--best img { width: 64px; height: 64px; }
+.pick.is-thin .pick__name, .pick.is-thin .pick__pct { color: var(--color-muted); }
+.more summary { cursor: pointer; padding-block: var(--space-xs); font-size: var(--text-sm); font-weight: 500; color: var(--color-ink-2); }
+.more summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.more .advice { border-top: 0; padding-top: 0; }
+.more .advice h2, .more .advice .lead { display: none; }
+
+body:has(.cockpit) .foot { padding-block: var(--space-sm); }
+
+/* under 60rem: stack, the answer first after the map */
+@media (max-width: 60rem) {
+  .cockpit { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-areas: "set" "maps" "advice" "draft"; }
+  .pane { overflow: visible; }
+}
+
+/* fit 1366x768: mode label beside its row, portrait-only grid on short screens (names on hover and in the filter) */
+.mapmode { grid-template-columns: 4.5rem minmax(0, 1fr); align-items: center; gap: var(--space-xs); }
+.mapmode__k { line-height: 1.2; }
+.strip .slot { min-height: 56px; }
+@media (max-height: 56rem) {
+  .pane--draft .bgrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 2.9rem), 1fr)); }
+  .pane--draft .bbtn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .pane--draft .bbtn { position: relative; min-height: 44px; }
+  .pane--draft .bbtn img { max-width: 38px; }
+  .pane--maps .mapbtn__name { display: none; }
+  .pane--maps .mapbtn img, .pane--maps .mapbtn__noimg { max-height: 3.6rem; }
+}

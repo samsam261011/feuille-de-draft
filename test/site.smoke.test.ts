@@ -24,21 +24,23 @@ describe.runIf(hasStats)('site smoke test on real stats', () => {
     map = meta.mapPool.map((m: any) => m.map).find((m: string) => mythic.maps[m]);
     location.hash = `#/draft?tier=mythic&map=${encodeURIComponent(map)}`;
     await import('../site/src/main');
-    for (let i = 0; i < 20 && !document.querySelector('.register'); i++) await tick();
+    for (let i = 0; i < 20 && !document.querySelector('.cockpit'); i++) await tick();
   });
 
   it('shows ban advice and pick advice right after the map, with no ban to enter', () => {
-    expect(document.querySelector('.register h2')?.textContent).toMatch(/draft/i);
+    expect(document.querySelector('#draft-h')?.textContent).toMatch(/picks/i);
     expect(document.querySelectorAll('.banchips li').length).toBeGreaterThan(0);
-    expect(document.querySelectorAll('.cards .card').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('.top3 .pick').length).toBe(3);
+    expect(document.querySelectorAll('.mapmodes .mapbtn').length).toBeGreaterThan(5);
+    expect(document.querySelector('.mapbtn.is-on')).not.toBeNull();
   });
 
   it('takes a recommended brawler in one click on its card', async () => {
-    const take = document.querySelector('.card .card__take') as HTMLButtonElement;
+    const take = document.querySelector('.top3 .pick__take') as HTMLButtonElement;
     const name = take.dataset.pick!;
     take.click();
     await tick();
-    const pickRow = [...document.querySelectorAll('.row')].at(-1)!;
+    const pickRow = document.querySelector('.strip')!;
     expect(pickRow.textContent!.toUpperCase()).toContain(name);
     (document.querySelector('[data-act="undo"]') as HTMLButtonElement).click();
     await tick();
@@ -51,14 +53,14 @@ describe.runIf(hasStats)('site smoke test on real stats', () => {
     const first = btn.dataset.pick!;
     btn.click();
     await tick();
-    const pickRow = [...document.querySelectorAll('.row')].at(-1)!;
+    const pickRow = document.querySelector('.strip')!;
     expect(pickRow.querySelectorAll('.slot')[0].textContent!.toUpperCase()).toContain(first);
     expect((document.querySelector(`#bgrid [data-pick="${first}"]`) as HTMLButtonElement).disabled).toBe(true);
     const cards = document.querySelectorAll('.cards .card');
     expect(cards.length).toBeGreaterThan(0);
     expect(document.querySelectorAll('.card .iv .dim').length).toBe(cards.length);
     expect(cards[0].querySelector('.card__says')!.textContent).toMatch(/gagne .* de ses parties sur cette map/);
-    expect(document.querySelector('.advice h2')?.textContent).toMatch(/pick/i);
+    expect(document.querySelector('.pane--advice h2')?.textContent).toMatch(/pick/i);
   });
 
   it('filters the grid and explains when nothing matches', async () => {
@@ -71,14 +73,12 @@ describe.runIf(hasStats)('site smoke test on real stats', () => {
     expect(document.getElementById('entry-msg')!.textContent).toMatch(/Aucun brawleur/);
   });
 
-  it('lets you change the map with a click', async () => {
-    (document.querySelector('[data-act="changemap"]') as HTMLButtonElement).click();
+  it('switches map with one click, the grid staying in place', async () => {
+    const other = [...document.querySelectorAll('.mapmodes .mapbtn')].find((b) => !b.classList.contains('is-on')) as HTMLButtonElement;
+    other.click();
     await tick();
-    const mapBtns = document.querySelectorAll('.mapgrid .mapbtn');
-    expect(mapBtns.length).toBeGreaterThan(5);
-    (mapBtns[0] as HTMLButtonElement).click();
-    await tick();
-    expect(document.querySelector('.mapsel b')!.textContent).toBe((mapBtns[0] as HTMLElement).dataset.map);
+    expect(document.querySelector('.mapbtn.is-on')!.getAttribute('data-map')).toBe(other.dataset.map);
+    expect(document.querySelectorAll('.mapmodes .mapbtn').length).toBeGreaterThan(5);
   });
 
   it('shows an invitation on the profile tab before a tag is loaded', async () => {

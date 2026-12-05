@@ -23,7 +23,12 @@ for (const f of masteryFiles)
     if (line) { try { masteryLines.push(JSON.parse(line)); } catch { /* line being written */ } }
 const stats = buildStats(matches, season, new Date(), new MasteryIndex(masteryLines));
 await mkdir(OUT, { recursive: true });
-for (const t of TIERS) await writeFile(`${OUT}/${t}.json`, JSON.stringify(stats[t]));
+// File names: 'masters+' is written as 'masters-plus' (a '+' in a URL is fragile); the old name is kept for older pages.
+const fileOf = (t: string) => t.replace('+', '-plus');
+for (const t of TIERS) {
+  await writeFile(`${OUT}/${fileOf(t)}.json`, JSON.stringify(stats[t]));
+  if (t.includes('+')) await writeFile(`${OUT}/${t}.json`, JSON.stringify(stats[t]));
+}
 
 const since = new Date(Date.now() - POOL_DAYS * 86_400_000).toISOString();
 const pool = new Map<string, string>();

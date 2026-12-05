@@ -58,7 +58,7 @@ function syncUrl() {
 
 async function loadTier(t: Tier) {
   if (files.has(t)) return files.get(t)!;
-  const r = await fetch(`${STATS}${encodeURIComponent(t)}.json`);
+  const r = await fetch(`${STATS}${t.replace('+', '-plus')}.json`);
   if (!r.ok) throw new Error(`stats ${t}: ${r.status}`);
   const f = (await r.json()) as StatsFile;
   files.set(t, f);
@@ -153,58 +153,92 @@ function draftView() {
       : 'Bronze à Or : pas de ban, tu vois seulement les choix de tes coéquipiers.';
   }
 
-  const register = `
-  <section class="register" aria-labelledby="reg-h">
-    <h2 id="reg-h">Feuille de draft</h2>
-    <p class="turn">${esc(turnNote)}</p>
-    ${maxBans && (state.bans.length || state.clickMode === 'ban') ? `<div class="row"><span class="row__k">Bans (facultatif)</span><ol class="slots">${Array.from({ length: maxBans }, (_, i) =>
-      `<li class="slot ${i === state.bans.length && phase === 'bans' ? 'slot--next' : ''}">${state.bans[i] ? esc(nice(state.bans[i])) : '<span class="slot__empty">libre</span>'}</li>`).join('')}</ol></div>` : ''}
-    <div class="row"><span class="row__k">${mode === 'full-draft' ? 'Picks dans l’ordre' : 'Picks de ton équipe'}</span>
-      <ol class="slots">${(mode === 'full-draft' ? pickSequence(state.weStart) : ['us', 'us']).map((side, i) =>
-        `<li class="slot ${side === 'us' ? 'slot--us' : 'slot--them'} ${i === state.picks.length && phase === 'picks' ? 'slot--next' : ''}">
-          <span class="slot__side">${side === 'us' ? 'Nous' : 'Eux'}</span>${state.picks[i] ? esc(nice(state.picks[i])) : '<span class="slot__empty">à venir</span>'}</li>`).join('')}</ol>
-    </div>
+  const pool = meta?.mapPool ?? [];
+  const byMode = new Map<string, typeof pool>();
+  for (const m of pool) (byMode.get(m.mode) ?? byMode.set(m.mode, []).get(m.mode)!).push(m);
+  const seg = (name: string, opts: [string, string, boolean][]) =>
+    `<div class="seg seg--bar" role="radiogroup">${opts.map(([v, l, on]) => `<label class="seg__opt"><input type="radio" name="${name}" value="${v}" ${on ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
+
+  const settings = `<div class="cockpit__settings">
+    <div class="setting"><span class="setting__k">Rang</span>${seg('tier', TIERS.map((t) => [t, TIER_LABEL[t], t === state.tier]))}</div>
+    <div class="setting"><span class="setting__k">Partie</span>${seg('solo', [['1', 'Solo', state.solo], ['0', 'Groupe', !state.solo]])}</div>
+    ${mode === 'full-draft' ? `<div class="setting"><span class="setting__k">1er pick</span>${seg('start', [['1', 'Nous', state.weStart], ['0', 'Eux', !state.weStart]])}</div>` : ''}
+  </div>`;
+
+  const maps = `<section class="pane pane--maps" aria-labelledby="maps-h">
+    <h2 id="maps-h"><span class="step num">1</span>Map</h2>
+    <div class="mapmodes">${[...byMode].map(([md, ms]) => `<div class="mapmode"><span class="mapmode__k">${esc(MODE_LABEL[md] ?? md)}</span>
+      <div class="mapmode__row">${ms.map((m) => `<button type="button" class="mapbtn ${m.map === state.map ? 'is-on' : ''}" data-map="${esc(m.map)}" aria-pressed="${m.map === state.map}" title="${esc(m.map)}">
+        ${mapImg(m.id) ? `<img src="${mapImg(m.id)}" alt="" width="64" height="64" loading="lazy">` : '<span class="mapbtn__noimg"></span>'}
+        <span class="mapbtn__name">${esc(m.map)}</span></button>`).join('')}</div></div>`).join('')}</div>
+  </section>`;
+
+  const draft = `<section class="pane pane--draft" aria-labelledby="draft-h">
+    <h2 id="draft-h"><span class="step num">2</span>Picks <span class="turn">${esc(turnNote)}</span></h2>
+    <ol class="strip">${(mode === 'full-draft' ? pickSequence(state.weStart) : ['us', 'us']).map((side, i) => {
+      const b = state.picks[i]; const img = b ? brawlerImg(b) : '';
+      return `<li class="slot ${side === 'us' ? 'slot--us' : 'slot--them'} ${i === state.picks.length && phase === 'picks' ? 'slot--next' : ''}">
+        <span class="slot__side">${side === 'us' ? 'Nous' : 'Eux'}</span>
+        ${b ? `${img ? `<img src="${img}" alt="" width="40" height="40">` : ''}<span class="slot__name">${esc(nice(b))}</span>` : '<span class="slot__empty">à venir</span>'}</li>`; }).join('')}</ol>
+    ${maxBans && (state.bans.length || state.clickMode === 'ban') ? `<p class="bans"><span class="setting__k">Bans</span> ${state.bans.length ? state.bans.map((b) => esc(nice(b))).join(', ') : 'aucun pour l’instant'}</p>` : ''}
     <form class="entry" id="entry" autocomplete="off">
-      ${!mapKnown ? '<p class="entry__k">Choisis d’abord la map.</p>' : maxBans ? `<div class="seg seg--small" role="group" aria-label="Ce que tu cliques">
-        <button type="button" class="seg__btn" data-act="mode-pick" aria-pressed="${phase === 'picks'}">Un clic = un pick</button>
-        <button type="button" class="seg__btn" data-act="mode-ban" aria-pressed="${phase === 'bans'}">Un clic = un ban</button></div>` : '<p class="entry__k">Clique les brawleurs de ton équipe.</p>'}
       <div class="entry__row">
-        <input id="brawler" name="brawler" type="search" aria-label="Filtrer les brawleurs" placeholder="Filtrer (facultatif)" spellcheck="false" ${mapKnown ? '' : 'disabled'}>
+        ${maxBans ? `<div class="seg seg--small" role="group" aria-label="Ce que tu cliques">
+          <button type="button" class="seg__btn" data-act="mode-pick" aria-pressed="${phase === 'picks'}">Clic = pick</button>
+          <button type="button" class="seg__btn" data-act="mode-ban" aria-pressed="${phase === 'bans'}">Clic = ban</button></div>` : ''}
+        <input id="brawler" name="brawler" type="search" aria-label="Filtrer les brawleurs" placeholder="Filtrer" spellcheck="false" ${mapKnown ? '' : 'disabled'}>
         <button type="button" class="btn btn--quiet" data-act="undo" ${state.bans.length + state.picks.length ? '' : 'disabled'}>Annuler</button>
-        <button type="button" class="btn btn--quiet" data-act="reset" ${state.bans.length + state.picks.length ? '' : 'disabled'}>Nouveau draft</button>
+        <button type="button" class="btn btn--quiet" data-act="reset" ${state.bans.length + state.picks.length ? '' : 'disabled'}>Nouveau</button>
       </div>
       <p class="hint" id="entry-msg" aria-live="polite"></p>
-      ${mapKnown ? `<div class="bgrid" id="bgrid">${pickerOrder().map((b) => {
+      <div class="bgrid ${mapKnown ? '' : 'is-off'}" id="bgrid">${pickerOrder().map((b) => {
         const taken = [...state.bans, ...state.picks].includes(b);
         const img = brawlerImg(b);
-        return `<button type="button" class="bbtn" data-pick="${esc(b)}" data-name="${esc(b.toLowerCase())}" ${taken ? 'disabled' : ''} title="${esc(nice(b))}">
-          ${img ? `<img src="${img}" alt="" width="56" height="56" loading="lazy">` : ''}<span>${esc(nice(b))}</span></button>`; }).join('')}</div>` : ''}
+        return `<button type="button" class="bbtn" data-pick="${esc(b)}" data-name="${esc(b.toLowerCase())}" ${taken || !mapKnown ? 'disabled' : ''} title="${esc(nice(b))}">
+          ${img ? `<img src="${img}" alt="" width="44" height="44" loading="lazy">` : ''}<span>${esc(nice(b))}</span></button>`; }).join('')}</div>
     </form>
   </section>`;
 
   let advice: string;
   if (!stats) advice = '';
-  else if (!state.map) advice = emptyAdvice('Choisis la map', 'La map s’affiche au début du draft : clique-la à gauche, les conseils apparaissent ici aussitôt.');
-  else if (!mapKnown) advice = emptyAdvice('Pas encore de parties sur cette map', `Aucune partie ${TIER_LABEL[state.tier]} collectée sur « ${state.map} ». Choisis une map de la liste.`);
+  else if (!state.map) advice = `<ol class="howto"><li><b>Clique la map</b> dès qu’elle s’affiche dans le jeu.</li><li><b>Clique chaque pick</b> adverse quand il tombe.</li><li><b>Prends le n°1</b> quand c’est ton tour.</li></ol>`;
+  else if (!mapKnown) advice = `<p>Pas encore de parties ${TIER_LABEL[state.tier]} sur « ${esc(state.map)} ». Choisis une autre map.</p>`;
   else {
     let banBlock = '';
     if (maxBans && state.picks.length === 0) {
       const bans = suggestBans({ tier: state.tier, map: state.map, solo: state.solo, bans: state.bans, allies: [], enemies: [], slot }, stats);
-      banBlock = `<section class="advice advice--bans" aria-labelledby="ban-h"><h2 id="ban-h">Bans conseillés</h2>
-        <ol class="banchips">${bans.map((b) => { const s2 = stats.maps[state.map].brawlers[b]; const img = brawlerImg(b);
-          return `<li>${img ? `<img src="${img}" alt="" width="32" height="32">` : ''}<span class="name">${esc(nice(b))}</span><span class="num">${pct(s2.w)}</span></li>`; }).join('')}</ol>
-        <p class="hint">Prends le premier encore libre. Saisir les bans est facultatif.</p></section>`;
+      banBlock = `<div class="banadv"><span class="setting__k">Bans conseillés, prends le premier libre</span>
+        <ol class="banchips">${bans.slice(0, 4).map((b) => { const img = brawlerImg(b);
+          return `<li>${img ? `<img src="${img}" alt="" width="28" height="28">` : ''}<span class="name">${esc(nice(b))}</span></li>`; }).join('')}</ol></div>`;
     }
     const personal = state.player ? Object.fromEntries(Object.entries(state.player.personal.brawlers).map(([b, a]) => [b, { games: a.games, wins: a.wins }])) : undefined;
     const recs = recommend({ tier: state.tier, map: state.map, solo: state.solo, bans: state.bans, allies, enemies, slot,
       pool: state.player?.playable, mastery: state.player?.mastery, masteryLevel: state.player?.masteryLevel, personal }, stats, ref ?? stats);
-    advice = banBlock + recsTable(recs, slot, mode === 'full-draft' && !state.solo);
+    advice = banBlock + topThree(recs) + `<details class="more"><summary>Pourquoi ces choix, chiffres et repères</summary>${recsTable(recs, slot, mode === 'full-draft' && !state.solo)}</details>`;
   }
 
-  return `<div class="sheet">
-    <div class="col col--left">${controlsBlock(true)}${register}</div>
-    <div class="col col--right">${advice}</div>
+  return `<div class="cockpit">
+    ${settings}
+    ${maps}
+    ${draft}
+    <section class="pane pane--advice" aria-labelledby="adv3-h"><h2 id="adv3-h"><span class="step num">3</span>Ton pick</h2>${advice}</section>
   </div>`;
+}
+
+/** The answer at a glance: three choices, a big name and a big number each. */
+function topThree(recs: Rec[]) {
+  if (!recs.length) return '<p>Aucun choix possible : tes brawleurs jouables sont pris ou bannis.</p>';
+  return `<ol class="top3">${recs.slice(0, 3).map((r, i) => { const img = brawlerImg(r.brawler);
+    const why = r.reasons.slice(1)[0] ?? (r.level === 'mode' ? 'peu de parties sur cette map' : 'fort sur cette map à ton rang');
+    return `<li class="pick ${i === 0 ? 'pick--best' : ''} ${r.level === 'mode' ? 'is-thin' : ''}">
+      ${img ? `<img src="${img}" alt="" width="56" height="56">` : '<span class="pick__noimg"></span>'}
+      <div class="pick__body">
+        <span class="pick__name">${esc(nice(r.brawler))}</span>
+        <span class="pick__why">${esc(why)}${r.tie ? ', à égalité' : ''}${r.trap ? ', piège à ton rang' : ''}</span>
+      </div>
+      <span class="pick__pct num">${pct(r.w)}</span>
+      <button type="button" class="btn ${i === 0 ? '' : 'btn--quiet'} pick__take" data-pick="${esc(r.brawler)}">Je le prends</button>
+    </li>`; }).join('')}</ol>`;
 }
 
 function emptyAdvice(title: string, line: string) {

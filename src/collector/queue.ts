@@ -1,10 +1,11 @@
 import type { Tier } from '../shared/types';
 
-export type QueueEntry = { tag: string; tier: Tier | null; lastFetched: number | null; lastNewRanked: number };
+export type QueueEntry = { tag: string; tier: Tier | null; lastFetched: number | null; lastNewRanked: number; lastProfile?: number | null };
 
 const H = 3600_000;
 const ACTIVE_INTERVAL = 2 * H;
 const IDLE_INTERVAL = 24 * H;
+const PROFILE_INTERVAL = 24 * H;
 
 export class PlayerQueue {
   private entries = new Map<string, QueueEntry>();
@@ -48,6 +49,16 @@ export class PlayerQueue {
       .sort((a, b) => rank(b) - rank(a) || (b.lastFetched ?? 0) - (a.lastFetched ?? 0))
       .slice(0, max);
     this.entries = new Map(kept.map((e) => [e.tag, e]));
+  }
+
+  needsProfile(tag: string, now: number): boolean {
+    const last = this.entries.get(tag)?.lastProfile;
+    return last === undefined || last === null || now - last >= PROFILE_INTERVAL;
+  }
+
+  markProfiled(tag: string, now: number) {
+    const e = this.entries.get(tag);
+    if (e) e.lastProfile = now;
   }
 
   toJSON(): QueueEntry[] { return [...this.entries.values()]; }

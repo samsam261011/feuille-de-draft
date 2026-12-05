@@ -48,3 +48,17 @@ describe('PlayerQueue.prune', () => {
     expect(q.toJSON().map((e) => e.tag).sort()).toEqual(['#ACTIVE', '#IDLE_NEW', '#NEVER']);
   });
 });
+
+describe('PlayerQueue profile refresh', () => {
+  it('needs a profile when never read or older than 24 h', () => {
+    const q = new PlayerQueue(); q.add('#A', 'mythic');
+    expect(q.needsProfile('#A', 0)).toBe(true);
+    q.markProfiled('#A', 0);
+    expect(q.needsProfile('#A', 23 * H)).toBe(false);
+    expect(q.needsProfile('#A', 25 * H)).toBe(true);
+  });
+  it('reads old queue state without lastProfile', () => {
+    const q = new PlayerQueue([{ tag: '#A', tier: 'mythic', lastFetched: 1, lastNewRanked: 0 } as any]);
+    expect(q.needsProfile('#A', 2)).toBe(true);
+  });
+});

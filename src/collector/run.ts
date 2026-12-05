@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile, appendFile, readdir } from 'node:fs/promise
 import { clientFromEnv, NotFoundError } from './api';
 import { normalizeBattle } from './normalize';
 import { PlayerQueue } from './queue';
+import { masterySnapshot } from './mastery';
 import { lobbyTier, tierOf } from '../shared/tiers';
 import { TIERS, type Tier } from '../shared/types';
 
@@ -26,7 +27,7 @@ const heartbeat = await readJson(`${DATA}/heartbeat.json`, { lastRun: 0, newMatc
 
 // Keys already stored in the last 2 daily files (battle logs hold ~25 games, rarely older than 2 days for active players).
 const seen = new Set<string>();
-const files = (await readdir(`${DATA}/raw`)).filter((f) => f.endsWith('.jsonl')).sort().slice(-2);
+const files = (await readdir(`${DATA}/raw`)).filter((f) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f)).sort().slice(-2);
 for (const f of files) for (const line of (await readFile(`${DATA}/raw/${f}`, 'utf8')).split('\n')) if (line) seen.add(JSON.parse(line).key);
 
 if (queue.size === 0) {
@@ -51,12 +52,14 @@ while (Date.now() < deadline) {
       continue;
     }
     let fresh = 0, ownTier: Tier | null = null;
+    const playedBrawlers = new Set<string>();
     const day = new Date().toISOString().slice(0, 10);
     const lines: string[] = [];
     for (const it of items) {
       const m = normalizeBattle(it, tag);
       if (!m) continue;
       const me = m.teams.flat().find((p) => p.tag === tag);
+      if (me) playedBrawlers.add(me.brawler);
       if (!ownTier && me?.rank) ownTier = tierOf(me.rank);
       for (const p of m.teams.flat()) if (p.tag !== tag) queue.add(p.tag, p.rank ? tierOf(p.rank) : null);
       if (seen.has(m.key)) continue;
@@ -66,6 +69,15 @@ while (Date.now() < deadline) {
       if (t) counts[t]++;
     }
     if (lines.length) await appendFile(`${DATA}/raw/${day}.jsonl`, lines.join('\n') + '\n');
+    // v2: trophies and prestige of this player on the brawlers they play in ranked (at most once a day).
+    if (playedBrawlers.size && queue.needsProfile(tag, Date.now())) {
+      try {
+        const profile = await client.player(tag);
+        const snap = masterySnapshot(profile, [...playedBrawlers], new Date().toISOString());
+        if (Object.keys(snap.b).length) await appendFile(`${DATA}/raw/${day}-mastery.jsonl`, JSON.stringify(snap) + '\n');
+        queue.markProfiled(tag, Date.now());
+      } catch { errors++; }
+    }
     newMatches += fresh;
     queue.markFetched(tag, Date.now(), fresh, ownTier);
   }

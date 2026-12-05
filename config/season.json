@@ -1,5 +1,21 @@
 {
   "seasonStart": "2026-11-19",
-  "trialBrawlers": ["FRANK", "BONNIE", "MICO", "MAX", "SPIKE", "AMBER"],
-  "periods": [{ "start": "2026-11-11", "changed": [] }]
+  "trialBrawlers": [
+    "FRANK",
+    "BONNIE",
+    "MICO",
+    "MAX",
+    "SPIKE",
+    "AMBER"
+  ],
+  "periods": [
+    {
+      "start": "2026-11-11",
+      "changed": []
+    }
+  ],
+  "mastery": {
+    "prestige": 1,
+    "trophies": 750
+  }
 }

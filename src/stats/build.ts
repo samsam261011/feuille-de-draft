@@ -8,7 +8,9 @@ const OUT = 'site/public/stats';
 const POOL_DAYS = 14;
 
 const season: Season = JSON.parse(await readFile('config/season.json', 'utf8'));
-const files = (await readdir('data/raw')).filter((f) => f.endsWith('.jsonl') && f.slice(0, 10) >= season.periods[0].start).sort();
+const all = (await readdir('data/raw')).filter((f) => f.endsWith('.jsonl') && f.slice(0, 10) >= season.seasonStart).sort();
+const files = all.filter((f) => !f.includes('mastery'));
+const masteryFiles = all.filter((f) => f.includes('mastery'));
 const matches: Match[] = [];
 for (const f of files)
   for (const line of (await readFile(`data/raw/${f}`, 'utf8')).split('\n'))

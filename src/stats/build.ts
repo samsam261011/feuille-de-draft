@@ -2,6 +2,7 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { buildStats, type Season } from './aggregate';
 import type { Match } from '../shared/types';
+import { MasteryIndex, type MasteryLine } from '../collector/mastery';
 import { TIERS } from '../shared/types';
 
 const OUT = 'site/public/stats';
@@ -16,7 +17,11 @@ for (const f of files)
   for (const line of (await readFile(`data/raw/${f}`, 'utf8')).split('\n'))
     if (line) { try { matches.push(JSON.parse(line)); } catch { /* a line still being written by the collector */ } }
 
-const stats = buildStats(matches, season);
+const masteryLines: MasteryLine[] = [];
+for (const f of masteryFiles)
+  for (const line of (await readFile(`data/raw/${f}`, 'utf8')).split('\n'))
+    if (line) { try { masteryLines.push(JSON.parse(line)); } catch { /* line being written */ } }
+const stats = buildStats(matches, season, new Date(), new MasteryIndex(masteryLines));
 await mkdir(OUT, { recursive: true });
 for (const t of TIERS) await writeFile(`${OUT}/${t}.json`, JSON.stringify(stats[t]));
 

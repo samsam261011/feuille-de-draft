@@ -83,3 +83,29 @@ describe('review fixes', () => {
     expect(buildStats([old], season).mythic.maps['Hard Rock Mine']).toBeUndefined();
   });
 });
+
+describe('v2: mastery split and benchmarks', () => {
+  const cfgSeason = { ...season, mastery: { prestige: 1, trophies: 750 } };
+  it('splits a cell into experienced and new players', async () => {
+    const { MasteryIndex } = await import('../src/collector/mastery');
+    const ms = Array.from({ length: 40 }, (_, i) => mk({ blue: ['A', 'Y', 'Z'], red: ['U', 'V', 'W'], winner: i < 30 ? 0 : 1, blueTags: [i < 20 ? '#pro' + i : '#new' + i, '#y' + i, '#z' + i] }));
+    const lines = ms.map((m) => ({ tag: m.teams[0][0].tag, time: m.time, b: { A: (m.teams[0][0].tag.startsWith('#pro') ? [1200, 1] : [100, 0]) as [number, number] } }));
+    const a = buildStats(ms, cfgSeason as any, undefined, new MasteryIndex(lines)).mythic.maps['Hard Rock Mine'].brawlers.A;
+    expect(a.exp!.n).toBe(20);
+    expect(a.nov!.n).toBe(20);
+    expect(a.exp!.w).toBeGreaterThan(a.nov!.w);
+  });
+  it('leaves games without a snapshot out of the split', () => {
+    const ms = [mk({ blue: ['A', 'Y', 'Z'], red: ['U', 'V', 'W'], winner: 0 })];
+    const a = buildStats(ms, cfgSeason as any).mythic.maps['Hard Rock Mine'].brawlers.A;
+    expect(a.exp).toBeUndefined();
+    expect(a.nov).toBeUndefined();
+  });
+  it('averages in-game stats only over games that have them', () => {
+    const withSt = mk({ blue: ['A', 'Y', 'Z'], red: ['U', 'V', 'W'], winner: 0 });
+    withSt.teams[0][0].st = { k: 4, d: 2, dd: 20000, dt: 10000, h: 0, ms: 2, mt: 'gemsCollected' };
+    const without = mk({ blue: ['A', 'Y', 'Z'], red: ['U', 'V', 'W'], winner: 1 });
+    const a = buildStats([withSt, without], cfgSeason as any).mythic.maps['Hard Rock Mine'].brawlers.A;
+    expect(a.avg).toEqual({ k: 4, d: 2, dd: 20000, dt: 10000, h: 0, ms: 2, mt: 'gemsCollected', n: 1 });
+  });
+});

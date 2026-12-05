@@ -3,6 +3,7 @@ import { TIERS } from '../shared/types';
 import { lobbyTier } from '../shared/tiers';
 import { groupSeries } from './series';
 import { shrink, wilson } from './shrink';
+import { isExperienced, type MasteryConfig, type MasteryIndex } from '../collector/mastery';
 
 export const PLAYER_CAP = 30;    // max weighted games one player adds to one cell
 export const MIN_GAMES = 30;     // below this a map cell is labelled as coming from its mode
@@ -12,8 +13,14 @@ export const K = 50;             // shrinkage strength of a rate toward its pare
 export const K_PAIR = 100;       // shrinkage of a counter/synergy delta toward 0    // games needed after a patch before a changed brawler's new stats replace the old ones
 const SEASON_START_DAYS = 7;     // games in the first days after a reset weigh half
 
-export type Season = { seasonStart: string; trialBrawlers: string[]; periods: { start: string; changed: string[] }[] };
-export type BrawlerStat = { w: number; n: number; pick: number; lo: number; hi: number; level: 'map' | 'mode'; stale?: boolean };
+export type Season = { seasonStart: string; trialBrawlers: string[]; periods: { start: string; changed: string[] }[]; mastery?: MasteryConfig };
+export type SplitStat = { w: number; n: number };
+export type GameAvg = { k: number; d: number; dd: number; dt: number; h: number; ms: number | null; mt: string | null; n: number };
+export type BrawlerStat = {
+  w: number; n: number; pick: number; lo: number; hi: number; level: 'map' | 'mode'; stale?: boolean;
+  exp?: SplitStat; nov?: SplitStat; // players who master this brawler vs players who don't (v2)
+  avg?: GameAvg;                     // average in-game stats (v2)
+};
 export type PairStat = { d: number; n: number };
 export type StatsFile = {
   tier: Tier;
@@ -43,10 +50,13 @@ class Acc {
   get(cell: string) { return { wins: this.w.get(cell) ?? 0, n: this.n.get(cell) ?? 0 }; }
 }
 
-type Accs = { cell: Acc; games: Acc; pickAcc: Acc; banAcc: Acc; pair: Acc };
-const newAccs = (): Accs => ({ cell: new Acc(), games: new Acc(), pickAcc: new Acc(), banAcc: new Acc(), pair: new Acc() });
+type Sums = { w: number; k: number; d: number; dd: number; dt: number; h: number; ms: number; msw: number; mt: string | null };
+type Accs = { cell: Acc; games: Acc; pickAcc: Acc; banAcc: Acc; pair: Acc; split: Acc; sums: Map<string, Sums> };
+const newAccs = (): Accs => ({ cell: new Acc(), games: new Acc(), pickAcc: new Acc(), banAcc: new Acc(), pair: new Acc(), split: new Acc(), sums: new Map() });
+const DEFAULT_MASTERY: MasteryConfig = { prestige: 1, trophies: 750 };
 
-function accumulate(matches: Match[], season: Season, accs: Accs, modeOfMap: Map<string, string>) {
+function accumulate(matches: Match[], season: Season, accs: Accs, modeOfMap: Map<string, string>, mastery?: MasteryIndex) {
+  const cfg = season.mastery ?? DEFAULT_MASTERY;
   const start = Date.parse(season.seasonStart);
   for (const series of groupSeries(matches)) {
     const decided = series.filter((m) => m.winner !== null);
@@ -66,6 +76,15 @@ function accumulate(matches: Match[], season: Season, accs: Accs, modeOfMap: Map
         for (const p of team) {
           accs.pickAcc.add(mapKey + '|' + p.brawler, null, true, weight);
           accs.cell.add(mapKey + '|' + p.brawler, p.tag, win, weight);
+          const mm = mastery?.get(p.tag, p.brawler, m.time);
+          if (mm) accs.split.add(`${mapKey}|${p.brawler}|${isExperienced(mm, cfg) ? 'exp' : 'nov'}`, p.tag, win, weight);
+          if (p.st) {
+            const k = mapKey + '|' + p.brawler;
+            const t = accs.sums.get(k) ?? { w: 0, k: 0, d: 0, dd: 0, dt: 0, h: 0, ms: 0, msw: 0, mt: null };
+            t.w += weight; t.k += weight * p.st.k; t.d += weight * p.st.d; t.dd += weight * p.st.dd; t.dt += weight * p.st.dt; t.h += weight * p.st.h;
+            if (p.st.ms !== null) { t.ms += weight * p.st.ms; t.msw += weight; t.mt = p.st.mt; }
+            accs.sums.set(k, t);
+          }
           accs.cell.add(modeKey + '|' + p.brawler, p.tag, win, weight);
           accs.cell.add(allKey + '|' + p.brawler, p.tag, win, weight);
           for (const e of enemies) accs.pair.add(`${modeKey}|vs|${p.brawler}|${e.brawler}`, null, win, weight);
@@ -76,7 +95,7 @@ function accumulate(matches: Match[], season: Season, accs: Accs, modeOfMap: Map
   }
 }
 
-export function buildStats(input: Match[], season: Season, now = new Date()): Record<Tier, StatsFile> {
+export function buildStats(input: Match[], season: Season, now = new Date(), mastery?: MasteryIndex): Record<Tier, StatsFile> {
   // Dedup by key (the same game is stored again when an idle player is re-fetched days later)
   // and keep only games of the current season (rank indices from an older season mean something else).
   const byKey = new Map<string, Match>();
@@ -86,7 +105,7 @@ export function buildStats(input: Match[], season: Season, now = new Date()): Re
   const changed = new Set(period?.changed ?? []);
   const modeOfMap = new Map<string, string>();
   const all = newAccs();
-  accumulate(matches, season, all, modeOfMap);
+  accumulate(matches, season, all, modeOfMap, mastery);
   const recent = newAccs();
   if (changed.size) accumulate(matches.filter((m) => m.time >= period.start), season, recent, new Map());
 
@@ -150,6 +169,20 @@ export function buildStats(input: Match[], season: Season, now = new Date()): Re
         const lo = Math.min(rlo, w), hi = Math.max(rhi, w);
         brawlers[b] = { w, n, pick: src.pickAcc.get(`${mapKey}|${b}`).n / games, lo, hi, level: n >= MIN_GAMES ? 'map' : 'mode' };
         if (changed.has(b) && !useRecent) brawlers[b].stale = true;
+        // v2: mastery split, each side shrunk toward this cell's own raw rate
+        const cellRate = n ? wins / n : w;
+        for (const side of ['exp', 'nov'] as const) {
+          const sp = src.split.get(`${mapKey}|${b}|${side}`);
+          if (sp.n > 0) brawlers[b][side] = { w: shrink(sp.wins, sp.n, cellRate, K), n: sp.n };
+        }
+        const t = src.sums.get(`${mapKey}|${b}`);
+        if (t && t.w > 0) {
+          const r2 = (x: number) => Math.round(x * 100) / 100;
+          brawlers[b].avg = {
+            k: r2(t.k / t.w), d: r2(t.d / t.w), dd: Math.round(t.dd / t.w), dt: Math.round(t.dt / t.w), h: Math.round(t.h / t.w),
+            ms: t.msw ? r2(t.ms / t.msw) : null, mt: t.mt, n: r2(t.w),
+          };
+        }
       }
       const bans: Record<string, number> = {};
       for (const b of brawlersIn(mapKey + '|', all.banAcc)) bans[b] = all.banAcc.get(`${mapKey}|${b}`).n / games;

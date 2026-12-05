@@ -6,7 +6,13 @@ import { TIERS, type Tier } from '../../src/shared/types';
 import { tierOf } from '../../src/shared/tiers';
 
 type Meta = { generatedAt: string; rawMatches: number; gamesPerTier: Record<Tier, number>; mapPool: { map: string; mode: string }[] };
-type PlayerInfo = { tag: string; name: string; rank: number | null; playable: string[]; mastery: Record<string, number> };
+type Agg = { games: number; wins: number; k: number | null; d: number | null; dd: number | null };
+type Personal = { games: number; wins: number; rank: number | null; brawlers: Record<string, Agg>; maps: Record<string, { mode: string; games: number; wins: number }> };
+type Unlocked = Record<string, { gadgets: [string[], number]; starPowers: [string[], number]; gears: [string[], number]; hyperCharges: [string[], number] }>;
+type PlayerInfo = {
+  tag: string; name: string; rank: number | null; playable: string[]; mastery: Record<string, number>;
+  masteryLevel: Record<string, 'exp' | 'nov'>; unlocked: Unlocked; personal: Personal; tracked: boolean;
+};
 
 const TIER_LABEL: Record<Tier, string> = {
   'bronze-gold': 'Bronze à Or', diamond: 'Diamant', mythic: 'Mythique', legendary: 'Légendaire', 'masters+': 'Masters et Pro',
@@ -27,7 +33,7 @@ const pct = (x: number) => (x * 100).toFixed(1).replace('.', ',') + ' %';
 // ---------- state (filters live in the URL) ----------
 const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
 const state = {
-  route: (location.hash.match(/^#\/(\w+)/)?.[1] ?? 'draft') as 'draft' | 'prep' | 'method',
+  route: (location.hash.match(/^#\/(\w+)/)?.[1] ?? 'draft') as 'draft' | 'prep' | 'method' | 'me',
   tier: (TIERS.includes(params.get('tier') as Tier) ? params.get('tier') : 'mythic') as Tier,
   map: params.get('map') ?? '',
   solo: true,
@@ -72,7 +78,7 @@ async function boot() {
 function render() {
   document.querySelectorAll<HTMLAnchorElement>('.tabs a').forEach((a) => a.toggleAttribute('aria-current', a.dataset.route === state.route));
   if (loadError) { app.innerHTML = errorView(); return; }
-  app.innerHTML = state.route === 'prep' ? prepView() : state.route === 'method' ? methodView() : draftView();
+  app.innerHTML = state.route === 'prep' ? prepView() : state.route === 'method' ? methodView() : state.route === 'me' ? profileView() : draftView();
   syncUrl();
 }
 
@@ -173,7 +179,9 @@ function draftView() {
       <ol class="banlist">${bans.map((b) => { const s = stats.maps[state.map].brawlers[b]; const br = stats.maps[state.map].bans[b] ?? 0;
         return `<li><span class="name">${esc(nice(b))}</span><span class="num">${pct(s.w)}</span><span class="meta">banni dans ${pct(br)} des parties, pris dans ${pct(s.pick)}</span></li>`; }).join('')}</ol></section>`;
   } else {
-    const recs = recommend({ tier: state.tier, map: state.map, solo: state.solo, bans: state.bans, allies, enemies, slot, pool: state.player?.playable, mastery: state.player?.mastery }, stats, ref ?? stats);
+    const personal = state.player ? Object.fromEntries(Object.entries(state.player.personal.brawlers).map(([b, a]) => [b, { games: a.games, wins: a.wins }])) : undefined;
+    const recs = recommend({ tier: state.tier, map: state.map, solo: state.solo, bans: state.bans, allies, enemies, slot,
+      pool: state.player?.playable, mastery: state.player?.mastery, masteryLevel: state.player?.masteryLevel, personal }, stats, ref ?? stats);
     advice = recsTable(recs, slot, mode === 'full-draft' && !state.solo);
   }
 
@@ -193,24 +201,77 @@ function interval(lo: number, hi: number, w: number) {
     <span class="dim" style="left:${x(lo)}%;right:${100 - x(hi)}%"></span><span class="iv__mark" style="left:${x(w)}%"></span></span>`;
 }
 
+const STAT_LABEL: Record<string, string> = { goals: 'buts', gemsCollected: 'gemmes', bountyStars: 'étoiles', damageDealtToSafe: 'dégâts au coffre', hotZoneTime: 's en zone' };
+
+function benchLine(r: Rec) {
+  const a = r.avg;
+  if (!a || a.n < 10) return '';
+  const fmt = (x: number) => x.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+  const ms = a.ms !== null && a.mt ? `, ${fmt(a.ms)} ${STAT_LABEL[a.mt] ?? a.mt}` : '';
+  return `<p class="card__bench">En moyenne à ton rang sur cette map : ${fmt(a.k)} kills, ${fmt(a.d)} morts, ${fmt(a.dd)} dégâts${ms} <span class="muted">(sur ${Math.round(a.n)} parties)</span>.</p>`;
+}
+
+function unlockedLine(b: string) {
+  const u = state.player?.unlocked[b];
+  if (!u) return '';
+  const part = (label: string, [own, total]: [string[], number]) => total ? `${label} ${own.length} sur ${total}` : '';
+  const bits = [part('gadgets', u.gadgets), part('pouvoirs stars', u.starPowers), part('équipements', u.gears), part('hypercharge', u.hyperCharges)].filter(Boolean);
+  return bits.length ? `<p class="card__own">Tu as débloqué : ${bits.join(', ')}.</p>` : '';
+}
+
 function recsTable(recs: Rec[], slot: Slot, group: boolean) {
   if (!recs.length) return emptyAdvice('Aucun choix possible', 'Tous tes brawleurs jouables sont pris ou bannis, ou ton compte n’en a aucun au niveau 11.');
   const slotLine = { first: 'Premier pick : un choix fort et difficile à contrer.', middle: 'Pick du milieu : équilibre entre contrer et rester sûr.', last: 'Dernier pick : on vise le contre des adversaires connus.' }[slot];
+  const who = { exp: 'chez les joueurs qui le maîtrisent, comme toi', nov: 'chez les joueurs qui le découvrent, comme toi', all: 'chez tous les joueurs' };
   return `<section class="advice" aria-labelledby="adv-h">
     <h2 id="adv-h">${group ? 'Pick conseillé pour ton équipe' : 'Ton pick'}</h2>
     <p class="lead">${slotLine}</p>
-    <table class="recs">
-      <thead><tr><th scope="col">Brawleur</th><th scope="col" class="r">Victoire</th><th scope="col">Fourchette, de ${pct(SCALE[0])} à ${pct(SCALE[1])}</th><th scope="col" class="r">Parties</th><th scope="col">Pourquoi</th></tr></thead>
-      <tbody>${recs.map((r) => `<tr class="${r.level === 'mode' ? 'is-thin' : ''}">
-        <th scope="row"><span class="name">${esc(nice(r.brawler))}</span>${r.tie ? '<span class="flag">à égalité</span>' : ''}${r.trap ? '<span class="flag flag--trap">piège à ton niveau</span>' : ''}</th>
-        <td class="r num">${pct(r.w)}</td>
-        <td>${interval(r.lo, r.hi, r.w)}</td>
-        <td class="r num">${Math.round(r.n)}</td>
-        <td class="why">${r.reasons.slice(1).map(esc).join(', ') || (r.level === 'mode' ? 'peu de parties sur cette map' : 'fort sur cette map à ton niveau')}</td>
-      </tr>`).join('')}</tbody>
-    </table>
-    ${recs.some((r) => r.tie) ? '<p class="hint">À égalité : l’écart est dans le bruit, prends celui que tu maîtrises.</p>' : ''}
+    <ol class="cards">${recs.map((r, i) => `<li class="card ${r.level === 'mode' ? 'is-thin' : ''}">
+      <div class="card__head">
+        <span class="card__rank num">${i + 1}</span>
+        <h3 class="card__name">${esc(nice(r.brawler))}</h3>
+        <span class="card__pct num">${pct(r.w)}</span>
+      </div>
+      <p class="card__says">${i === 0 && !r.tie ? 'Le meilleur choix ici. ' : r.tie ? 'À égalité avec les autres choix marqués : l’écart est trop faible pour trancher. ' : ''}Il gagne ${pct(r.w)} de ses parties sur cette map ${TIER_LABEL[state.tier] === 'Masters et Pro' ? 'en Masters et Pro' : 'en ' + TIER_LABEL[state.tier]}, ${who[r.basis]} <span class="muted">(${Math.round(r.n)} parties sur cette map${r.level === 'mode' ? ', c’est peu : le chiffre s’appuie surtout sur les autres maps du mode' : ''})</span>.</p>
+      ${r.reasons.slice(1).length ? `<p class="card__why">${r.reasons.slice(1).map(esc).join(', ')}.</p>` : ''}
+      ${r.you && r.you.games ? `<p class="card__you">Toi avec lui cette saison : ${r.you.wins} victoires sur ${r.you.games} parties.</p>` : ''}
+      ${benchLine(r)}
+      ${unlockedLine(r.brawler)}
+      <div class="card__iv"><span class="muted">Fourchette probable</span>${interval(r.lo, r.hi, r.w)}<span class="muted num">${pct(Math.max(0, r.lo))} à ${pct(Math.min(1, r.hi))}</span></div>
+    </li>`).join('')}</ol>
   </section>`;
+}
+
+function profileView() {
+  const p = state.player;
+  if (!p) return `<section class="state"><h1>Mon profil</h1><p>Entre ton tag joueur en haut à droite pour voir ta saison classée, brawleur par brawleur, comparée aux joueurs de ton rang.</p></section>`;
+  const s = p.personal;
+  const t = p.rank ? tierOf(p.rank) : null;
+  const stats = t ? files.get(t) : undefined;
+  if (!s.games) return `<section class="state"><h1>${esc(p.name)}</h1><p>Aucune partie classée trouvée cette saison. Joue quelques parties classées puis recharge ton tag : ${p.tracked ? 'ton historique est désormais suivi toutes les heures.' : 'tes 25 dernières parties seront lues.'}</p></section>`;
+  // tier averages for a brawler across maps, weighted by games
+  const tierAvg = (b: string) => {
+    if (!stats) return null;
+    let w = 0, n = 0, k = 0, kn = 0;
+    for (const m of Object.values(stats.maps)) { const x = m.brawlers[b]; if (!x) continue; w += x.w * x.n; n += x.n; if (x.avg) { k += x.avg.k * x.avg.n; kn += x.avg.n; } }
+    return n ? { w: w / n, k: kn ? k / kn : null } : null;
+  };
+  const rows = Object.entries(s.brawlers).sort((a, b) => b[1].games - a[1].games);
+  const fmt = (x: number | null) => (x === null ? 'n/d' : x.toLocaleString('fr-FR', { maximumFractionDigits: 1 }));
+  return `<article class="profile">
+    <h1>${esc(p.name)}</h1>
+    <p class="lead">${t ? TIER_LABEL[t] : 'Rang inconnu'}, ${s.games} parties classées cette saison, ${pct(s.wins / s.games)} de victoires.${p.tracked ? ' Ton historique est suivi toutes les heures.' : ''}</p>
+    <h2>Par brawleur</h2>
+    <table class="recs recs--full"><thead><tr><th scope="col">Brawleur</th><th scope="col" class="r">Parties</th><th scope="col" class="r">Toi</th><th scope="col" class="r">Ton rang</th><th scope="col" class="r">Tes kills</th><th scope="col" class="r">Kills à ton rang</th><th scope="col">Maîtrise</th></tr></thead>
+    <tbody>${rows.map(([b, a]) => { const ref = tierAvg(b); return `<tr><th scope="row">${esc(nice(b))}</th>
+      <td class="r num">${a.games}</td><td class="r num">${pct(a.wins / a.games)}</td><td class="r num">${ref ? pct(ref.w) : 'n/d'}</td>
+      <td class="r num">${fmt(a.k)}</td><td class="r num">${ref && ref.k !== null ? fmt(ref.k) : 'n/d'}</td>
+      <td>${p.masteryLevel[b] === 'exp' ? 'maîtrisé' : 'en découverte'}</td></tr>`; }).join('')}</tbody></table>
+    <p class="hint">Sur peu de parties, ton pourcentage bouge beaucoup : compare-le seulement à partir d’une dizaine de parties.</p>
+    <h2>Par map</h2>
+    <table class="recs recs--narrow"><thead><tr><th scope="col">Map</th><th scope="col">Mode</th><th scope="col" class="r">Parties</th><th scope="col" class="r">Victoires</th></tr></thead>
+    <tbody>${Object.entries(s.maps).sort((a, b) => b[1].games - a[1].games).map(([m, x]) => `<tr><th scope="row">${esc(m)}</th><td>${esc(MODE_LABEL[x.mode] ?? x.mode)}</td><td class="r num">${x.games}</td><td class="r num">${pct(x.wins / x.games)}</td></tr>`).join('')}</tbody></table>
+  </article>`;
 }
 
 function prepView() {

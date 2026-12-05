@@ -4,6 +4,10 @@ import { readFileSync, existsSync } from 'node:fs';
 
 const html = readFileSync('site/index.html', 'utf8');
 const hasStats = existsSync('site/public/stats/meta.json');
+const fakePlayer = {
+  tag: '#TEST', name: 'Testeur', rank: 14, playable: [], mastery: {}, masteryLevel: { GUS: 'exp' }, unlocked: {}, tracked: true,
+  personal: { games: 12, wins: 7, rank: 14, brawlers: { GUS: { games: 12, wins: 7, k: 3.2, d: 1.5, dd: 21000 } }, maps: { 'Hard Rock Mine': { mode: 'gemGrab', games: 12, wins: 7 } } },
+};
 const tick = () => new Promise((r) => setTimeout(r, 20));
 
 describe.runIf(hasStats)('site smoke test on real stats', () => {
@@ -11,6 +15,7 @@ describe.runIf(hasStats)('site smoke test on real stats', () => {
   beforeAll(async () => {
     document.body.innerHTML = html.slice(html.indexOf('<body>') + 6, html.indexOf('<script type="module"'));
     globalThis.fetch = (async (url: string) => {
+      if (String(url).startsWith('/api/player/')) return new Response(JSON.stringify(fakePlayer), { status: 200 });
       const path = 'site/public/' + String(url).replace(/^\.\//, '');
       return new Response(readFileSync(decodeURIComponent(path), 'utf8'), { status: 200 });
     }) as any;
@@ -38,9 +43,10 @@ describe.runIf(hasStats)('site smoke test on real stats', () => {
     await tick();
     const pickRow = [...document.querySelectorAll('.row')].at(-1)!;
     expect(pickRow.querySelectorAll('.slot')[0].textContent).toMatch(new RegExp(first, 'i'));
-    const rows = document.querySelectorAll('.recs tbody tr');
-    expect(rows.length).toBeGreaterThan(0);
-    expect(document.querySelectorAll('.recs .iv .dim').length).toBe(rows.length);
+    const cards = document.querySelectorAll('.cards .card');
+    expect(cards.length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('.card .iv .dim').length).toBe(cards.length);
+    expect(cards[0].querySelector('.card__says')!.textContent).toMatch(/gagne .* de ses parties sur cette map/);
     expect(document.querySelector('.advice h2')?.textContent).toMatch(/pick/i);
   });
 
@@ -50,6 +56,22 @@ describe.runIf(hasStats)('site smoke test on real stats', () => {
     document.getElementById('entry')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await tick();
     expect(document.getElementById('entry-msg')!.textContent).toMatch(/aucun brawleur/);
+  });
+
+  it('shows an invitation on the profile tab before a tag is loaded', async () => {
+    location.hash = '#/me';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await tick();
+    expect(document.querySelector('.state')!.textContent).toMatch(/Entre ton tag/);
+  });
+
+  it('shows the player season after loading a tag', async () => {
+    (document.getElementById('tag') as HTMLInputElement).value = '#TEST';
+    document.getElementById('tagform')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    for (let i = 0; i < 20 && !document.querySelector('.profile'); i++) await tick();
+    expect(document.querySelector('.profile h1')!.textContent).toBe('Testeur');
+    expect(document.querySelector('.profile .lead')!.textContent).toMatch(/12 parties classées/);
+    expect(document.querySelector('.profile tbody th')!.textContent).toMatch(/Gus/);
   });
 
   it('renders the method page with real game counts', async () => {

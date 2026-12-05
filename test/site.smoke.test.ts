@@ -27,13 +27,24 @@ describe.runIf(hasStats)('site smoke test on real stats', () => {
     for (let i = 0; i < 20 && !document.querySelector('.register'); i++) await tick();
   });
 
-  it('opens on the ban phase with suggestions for Mythic', () => {
+  it('shows ban advice and pick advice right after the map, with no ban to enter', () => {
     expect(document.querySelector('.register h2')?.textContent).toMatch(/draft/i);
-    expect(document.querySelectorAll('.banlist li').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('.banchips li').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('.cards .card').length).toBeGreaterThan(0);
+  });
+
+  it('takes a recommended brawler in one click on its card', async () => {
+    const take = document.querySelector('.card .card__take') as HTMLButtonElement;
+    const name = take.dataset.pick!;
+    take.click();
+    await tick();
+    const pickRow = [...document.querySelectorAll('.row')].at(-1)!;
+    expect(pickRow.textContent!.toUpperCase()).toContain(name);
+    (document.querySelector('[data-act="undo"]') as HTMLButtonElement).click();
+    await tick();
   });
 
   it('after skipping bans and entering one enemy pick, shows ranked picks with intervals', async () => {
-    (document.querySelector('[data-act="skipbans"]') as HTMLButtonElement).click();
     (document.querySelector('input[name="start"][value="0"]') as HTMLInputElement).click();
     (document.querySelector('input[name="start"][value="0"]') as HTMLInputElement).dispatchEvent(new Event('change', { bubbles: true }));
     const btn = document.querySelector('#bgrid .bbtn:not(:disabled)') as HTMLButtonElement;

@@ -17,6 +17,9 @@ type Unlocked = Record<string, { gadgets: [string[], number]; starPowers: [strin
 type PlayerInfo = {
   tag: string; name: string; rank: number | null; playable: string[]; mastery: Record<string, number>;
   masteryLevel: Record<string, 'exp' | 'nov'>; unlocked: Unlocked; personal: Personal; tracked: boolean;
+  ranked?: { rank: number | null; name: string | null; elo: number | null; seasonBest: string | null; allTimeBest: string | null };
+  account?: { trophies: number; highestTrophies: number; prestige: number; level: number; wins3v3: number };
+  brawlers?: { name: string; trophies: number; prestige: number; power: number }[];
 };
 
 const TIER_LABEL: Record<Tier, string> = {
@@ -304,36 +307,58 @@ function recsTable(recs: Rec[], slot: Slot, group: boolean) {
   </section>`;
 }
 
+const RANK_FR: Record<string, string> = { BRONZE: 'Bronze', SILVER: 'Argent', GOLD: 'Or', DIAMOND: 'Diamant', MYTHIC: 'Mythique', LEGENDARY: 'Légendaire', MASTERS: 'Masters', PRO: 'Pro' };
+const rankFr = (n: string | null | undefined) => (n ? n.replace(/^[A-Z]+/, (w) => RANK_FR[w] ?? w) : 'n/d');
+const fmtN = (x: number) => x.toLocaleString('fr-FR');
+
 function profileView() {
   const p = state.player;
-  if (!p) return `<section class="state"><h1>Mon profil</h1><p>Entre ton tag joueur en haut à droite pour voir ta saison classée, brawleur par brawleur, comparée aux joueurs de ton rang.</p></section>`;
+  if (!p) return `<section class="state"><h1>Mon profil</h1><p>Entre ton tag joueur en haut à droite (il est sous ton nom dans ton profil en jeu, il commence par #). Tu verras ton rang, ta saison classée et chaque brawleur comparé aux joueurs de ton rang.</p></section>`;
   const s = p.personal;
   const t = p.rank ? tierOf(p.rank) : null;
   const stats = t ? files.get(t) : undefined;
-  if (!s.games) return `<section class="state"><h1>${esc(p.name)}</h1><p>Aucune partie classée trouvée cette saison. Joue quelques parties classées puis recharge ton tag : ${p.tracked ? 'ton historique est désormais suivi toutes les heures.' : 'tes 25 dernières parties seront lues.'}</p></section>`;
-  // tier averages for a brawler across maps, weighted by games
+  const r = p.ranked, a = p.account;
+  const fmt = (x: number | null) => (x === null ? 'n/d' : x.toLocaleString('fr-FR', { maximumFractionDigits: 1 }));
   const tierAvg = (b: string) => {
     if (!stats) return null;
     let w = 0, n = 0, k = 0, kn = 0;
     for (const m of Object.values(stats.maps)) { const x = m.brawlers[b]; if (!x) continue; w += x.w * x.n; n += x.n; if (x.avg) { k += x.avg.k * x.avg.n; kn += x.avg.n; } }
     return n ? { w: w / n, k: kn ? k / kn : null } : null;
   };
-  const rows = Object.entries(s.brawlers).sort((a, b) => b[1].games - a[1].games);
-  const fmt = (x: number | null) => (x === null ? 'n/d' : x.toLocaleString('fr-FR', { maximumFractionDigits: 1 }));
-  return `<article class="profile">
-    <h1>${esc(p.name)}</h1>
-    <p class="lead">${t ? TIER_LABEL[t] : 'Rang inconnu'}, ${s.games} parties classées cette saison, ${pct(s.wins / s.games)} de victoires.${p.tracked ? ' Ton historique est suivi toutes les heures.' : ''}</p>
-    <h2>Par brawleur</h2>
-    <table class="recs recs--full"><thead><tr><th scope="col">Brawleur</th><th scope="col" class="r">Parties</th><th scope="col" class="r">Toi</th><th scope="col" class="r">Ton rang</th><th scope="col" class="r">Tes kills</th><th scope="col" class="r">Kills à ton rang</th><th scope="col">Maîtrise</th></tr></thead>
-    <tbody>${rows.map(([b, a]) => { const ref = tierAvg(b); return `<tr><th scope="row">${esc(nice(b))}</th>
-      <td class="r num">${a.games}</td><td class="r num">${pct(a.wins / a.games)}</td><td class="r num">${ref ? pct(ref.w) : 'n/d'}</td>
-      <td class="r num">${fmt(a.k)}</td><td class="r num">${ref && ref.k !== null ? fmt(ref.k) : 'n/d'}</td>
-      <td>${p.masteryLevel[b] === 'exp' ? 'maîtrisé' : 'en découverte'}</td></tr>`; }).join('')}</tbody></table>
-    <p class="hint">Sur peu de parties, ton pourcentage bouge beaucoup : compare-le seulement à partir d’une dizaine de parties.</p>
-    <h2>Par map</h2>
-    <table class="recs recs--narrow"><thead><tr><th scope="col">Map</th><th scope="col">Mode</th><th scope="col" class="r">Parties</th><th scope="col" class="r">Victoires</th></tr></thead>
-    <tbody>${Object.entries(s.maps).sort((a, b) => b[1].games - a[1].games).map(([m, x]) => `<tr><th scope="row">${esc(m)}</th><td>${esc(MODE_LABEL[x.mode] ?? x.mode)}</td><td class="r num">${x.games}</td><td class="r num">${pct(x.wins / x.games)}</td></tr>`).join('')}</tbody></table>
-  </article>`;
+
+  const head = `<h1>${esc(p.name)}</h1>
+    <dl class="facts">
+      <div><dt>Rang classé</dt><dd>${esc(rankFr(r?.name))}${r?.elo ? ` <span class="muted num">${fmtN(r.elo)} Elo</span>` : ''}</dd></div>
+      <div><dt>Meilleur rang de la saison</dt><dd>${esc(rankFr(r?.seasonBest))}</dd></div>
+      <div><dt>Meilleur rang de tous les temps</dt><dd>${esc(rankFr(r?.allTimeBest))}</dd></div>
+      ${a ? `<div><dt>Trophées</dt><dd class="num">${fmtN(a.trophies)}</dd></div>
+      <div><dt>Prestige total</dt><dd class="num">${fmtN(a.prestige)}</dd></div>
+      <div><dt>Victoires 3c3</dt><dd class="num">${fmtN(a.wins3v3)}</dd></div>` : ''}
+    </dl>`;
+
+  const season = s.games
+    ? `<h2>Ta saison classée</h2>
+      <p class="lead">${s.games} parties, ${pct(s.wins / s.games)} de victoires${t ? `, comparées aux joueurs ${TIER_LABEL[t]}` : ''}.${p.tracked ? ' Ton historique est complété toutes les heures.' : ''}</p>
+      <table class="recs recs--full"><thead><tr><th scope="col">Brawleur</th><th scope="col" class="r">Parties</th><th scope="col" class="r">Toi</th><th scope="col" class="r">Ton rang</th><th scope="col" class="r">Tes kills</th><th scope="col" class="r">Kills à ton rang</th></tr></thead>
+      <tbody>${Object.entries(s.brawlers).sort((x, y) => y[1].games - x[1].games).map(([b, g]) => { const ref = tierAvg(b); return `<tr><th scope="row">${esc(nice(b))}</th>
+        <td class="r num">${g.games}</td><td class="r num">${pct(g.wins / g.games)}</td><td class="r num">${ref ? pct(ref.w) : 'n/d'}</td>
+        <td class="r num">${fmt(g.k)}</td><td class="r num">${ref && ref.k !== null ? fmt(ref.k) : 'n/d'}</td></tr>`; }).join('')}</tbody></table>
+      <p class="hint">Sur peu de parties, ton pourcentage bouge beaucoup : compare-le à partir d’une dizaine.</p>
+      <h2>Par map</h2>
+      <table class="recs recs--narrow"><thead><tr><th scope="col">Map</th><th scope="col">Mode</th><th scope="col" class="r">Parties</th><th scope="col" class="r">Victoires</th></tr></thead>
+      <tbody>${Object.entries(s.maps).sort((x, y) => y[1].games - x[1].games).map(([m, x]) => `<tr><th scope="row">${esc(m)}</th><td>${esc(MODE_LABEL[x.mode] ?? x.mode)}</td><td class="r num">${x.games}</td><td class="r num">${pct(x.wins / x.games)}</td></tr>`).join('')}</tbody></table>`
+    : `<h2>Ta saison classée</h2>
+      <p class="lead">Aucune partie classée dans tes 25 dernières parties. ${p.tracked ? 'Ton tag est maintenant suivi : tes prochaines parties classées apparaîtront ici, relues toutes les heures.' : 'Joue une partie classée puis recharge ton tag.'}</p>`;
+
+  const roster = (p.brawlers ?? []).slice(0, 30);
+  const mastery = roster.length ? `<h2>Tes brawleurs les plus joués</h2>
+    <table class="recs recs--full"><thead><tr><th scope="col">Brawleur</th><th scope="col" class="r">Trophées</th><th scope="col" class="r">Prestige</th><th scope="col" class="r">Niveau</th><th scope="col">Maîtrise</th><th scope="col">Débloqué</th></tr></thead>
+    <tbody>${roster.map((b) => { const u = p.unlocked[b.name];
+      const un = u ? [u.gadgets, u.starPowers, u.hyperCharges].map(([own, tot], i) => tot ? `${own.length}/${tot} ${['gadgets', 'pouvoirs stars', 'hypercharge'][i]}` : '').filter(Boolean).join(', ') : '';
+      return `<tr><th scope="row">${esc(nice(b.name))}</th><td class="r num">${fmtN(b.trophies)}</td><td class="r num">${b.prestige}</td><td class="r num">${b.power}</td>
+        <td>${p.masteryLevel[b.name] === 'exp' ? 'maîtrisé' : 'en découverte'}</td><td class="why">${esc(un)}</td></tr>`; }).join('')}</tbody></table>` : '';
+
+  return `<article class="profile">${head}${season}${mastery}</article>`;
 }
 
 function prepView() {
@@ -528,7 +553,7 @@ document.getElementById('tagform')!.addEventListener('submit', async (e) => {
   try {
     const r = await fetch('/api/player/' + encodeURIComponent(input.value.trim()));
     if (r.status === 404) throw new Error('Tag introuvable : vérifie-le dans ton profil en jeu.');
-    if (!r.ok) throw new Error('Le compte n’a pas pu être lu, réessaie dans une minute.');
+    if (!r.ok) throw new Error('Le serveur de Brawl Stars n’a pas répondu. Réessaie dans quelques secondes.');
     state.player = await r.json();
     const t = state.player!.rank ? tierOf(state.player!.rank) : null;
     if (t) { state.tier = t; await loadTier(t); }

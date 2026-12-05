@@ -6,6 +6,9 @@ const html = readFileSync('site/index.html', 'utf8');
 const hasStats = existsSync('site/public/stats/meta.json');
 const fakePlayer = {
   tag: '#TEST', name: 'Testeur', rank: 14, playable: [], mastery: {}, masteryLevel: { GUS: 'exp' }, unlocked: {}, tracked: true,
+  ranked: { rank: 14, name: 'MYTHIC II', elo: 4200, seasonBest: 'MYTHIC III', allTimeBest: 'LEGENDARY I' },
+  account: { trophies: 50000, highestTrophies: 51000, prestige: 20, level: 200, wins3v3: 9000 },
+  brawlers: [{ name: 'GUS', trophies: 1200, prestige: 1, power: 11 }],
   personal: { games: 12, wins: 7, rank: 14, brawlers: { GUS: { games: 12, wins: 7, k: 3.2, d: 1.5, dd: 21000 } }, maps: { 'Hard Rock Mine': { mode: 'gemGrab', games: 12, wins: 7 } } },
 };
 const tick = () => new Promise((r) => setTimeout(r, 20));
@@ -132,7 +135,9 @@ describe.runIf(hasStats)('site smoke test on real stats', () => {
     document.getElementById('tagform')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     for (let i = 0; i < 20 && !document.querySelector('.profile'); i++) await tick();
     expect(document.querySelector('.profile h1')!.textContent).toBe('Testeur');
-    expect(document.querySelector('.profile .lead')!.textContent).toMatch(/12 parties classées/);
+    expect(document.querySelector('.profile .lead')!.textContent).toMatch(/12 parties/);
+    expect(document.querySelector('.facts')!.textContent).toMatch(/Mythique II/);
+    expect(document.querySelector('.facts')!.textContent).toMatch(/Légendaire I/);
     expect(document.querySelector('.profile tbody th')!.textContent).toMatch(/Gus/);
   });
 

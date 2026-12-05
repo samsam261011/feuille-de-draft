@@ -10,7 +10,7 @@ describe('normalizeBattle', () => {
     expect(m.winner).toBe(0);
     expect(m.type).toBe('soloRanked');
     expect(m.time).toBe('2026-12-04T01:13:08.000Z');
-    expect(m.teams[0][0]).toEqual({ tag: '#AAA', brawler: 'COLT', brawlerId: 16000000, rank: 13, ban: 'EDGAR' });
+    expect(m.teams[0][0]).toMatchObject({ tag: '#AAA', brawler: 'COLT', brawlerId: 16000000, rank: 13, ban: 'EDGAR' });
   });
   it('reads the result from the owner team when the owner is in team 2', () => {
     expect(normalizeBattle(items[1], '#EEE')!.winner).toBe(1);
@@ -28,4 +28,13 @@ describe('normalizeBattle', () => {
 
 describe('matchKey', () => {
   it('sorts tags', () => expect(matchKey('t', ['#B', '#A'])).toBe('t|#A,#B'));
+});
+
+describe('player stats', () => {
+  it('maps battle stats per player', () => {
+    expect(normalizeBattle(items[0], '#AAA')!.teams[0][0].st).toEqual({ k: 3, d: 1, dd: 24000, dt: 18000, h: 500, ms: 1, mt: 'goals' });
+  });
+  it('leaves st undefined when the battle has no stats', () => {
+    expect(normalizeBattle(items[1], '#EEE')!.teams[0][0].st).toBeUndefined();
+  });
 });

@@ -27,6 +27,17 @@
        "bannedBrawler": {
         "id": 1,
         "name": "EDGAR"
+       },
+       "stats": {
+        "kills": 3,
+        "deaths": 1,
+        "damageDealt": 24000,
+        "healing": 500,
+        "damageTaken": 18000,
+        "modeStat": {
+         "type": "goals",
+         "value": 1
+        }
        }
       },
       {
@@ -41,6 +52,17 @@
        "bannedBrawler": {
         "id": 1,
         "name": "EDGAR"
+       },
+       "stats": {
+        "kills": 3,
+        "deaths": 1,
+        "damageDealt": 24000,
+        "healing": 500,
+        "damageTaken": 18000,
+        "modeStat": {
+         "type": "goals",
+         "value": 1
+        }
        }
       },
       {
@@ -55,6 +77,17 @@
        "bannedBrawler": {
         "id": 1,
         "name": "EDGAR"
+       },
+       "stats": {
+        "kills": 3,
+        "deaths": 1,
+        "damageDealt": 24000,
+        "healing": 500,
+        "damageTaken": 18000,
+        "modeStat": {
+         "type": "goals",
+         "value": 1
+        }
        }
       }
      ],
@@ -71,6 +104,17 @@
        "bannedBrawler": {
         "id": 1,
         "name": "EDGAR"
+       },
+       "stats": {
+        "kills": 3,
+        "deaths": 1,
+        "damageDealt": 24000,
+        "healing": 500,
+        "damageTaken": 18000,
+        "modeStat": {
+         "type": "goals",
+         "value": 1
+        }
        }
       },
       {
@@ -85,6 +129,17 @@
        "bannedBrawler": {
         "id": 1,
         "name": "EDGAR"
+       },
+       "stats": {
+        "kills": 3,
+        "deaths": 1,
+        "damageDealt": 24000,
+        "healing": 500,
+        "damageTaken": 18000,
+        "modeStat": {
+         "type": "goals",
+         "value": 1
+        }
        }
       },
       {
@@ -99,6 +154,17 @@
        "bannedBrawler": {
         "id": 1,
         "name": "EDGAR"
+       },
+       "stats": {
+        "kills": 3,
+        "deaths": 1,
+        "damageDealt": 24000,
+        "healing": 500,
+        "damageTaken": 18000,
+        "modeStat": {
+         "type": "goals",
+         "value": 1
+        }
        }
       }
      ]

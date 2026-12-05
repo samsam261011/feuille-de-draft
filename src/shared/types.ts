@@ -7,7 +7,11 @@ export type Player = {
   brawlerId: number;
   rank: number | null; // ranked index 1-22, from brawler.trophies in ranked battles
   ban: string | null; // brawler this player banned (day-1 finding: API exposes it)
+  /** In-game stats of this player in this game; absent in data collected before v2. */
+  st?: PlayerStats;
 };
+
+export type PlayerStats = { k: number; d: number; dd: number; dt: number; h: number; ms: number | null; mt: string | null };
 
 export type Match = {
   key: string;

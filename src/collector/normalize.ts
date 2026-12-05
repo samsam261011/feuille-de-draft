@@ -1,4 +1,4 @@
-import type { Match, Player } from '../shared/types';
+import type { Match, Player, PlayerStats } from '../shared/types';
 
 const RANKED_TYPES = new Set(['soloRanked', 'teamRanked']);
 const BOT_NAME = /^bot \d+$/i;
@@ -18,7 +18,20 @@ function toPlayer(raw: any): Player | null {
   const b = raw.brawler;
   if (!b || typeof b.name !== 'string') return null;
   const rank = Number.isInteger(b.trophies) && b.trophies >= 1 && b.trophies <= 22 ? b.trophies : null;
-  return { tag: raw.tag, brawler: b.name, brawlerId: b.id, rank, ban: raw.bannedBrawler?.name ?? null };
+  const p: Player = { tag: raw.tag, brawler: b.name, brawlerId: b.id, rank, ban: raw.bannedBrawler?.name ?? null };
+  const st = toStats(raw.stats);
+  if (st) p.st = st;
+  return p;
+}
+
+function toStats(s: any): PlayerStats | undefined {
+  if (!s || typeof s !== 'object') return undefined;
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  return {
+    k: n(s.kills), d: n(s.deaths), dd: n(s.damageDealt), dt: n(s.damageTaken), h: n(s.healing),
+    ms: typeof s.modeStat?.value === 'number' ? s.modeStat.value : null,
+    mt: typeof s.modeStat?.type === 'string' ? s.modeStat.type : null,
+  };
 }
 
 /** Battle log item -> Match, or null if it is not a complete ranked 3v3 game between humans. */
